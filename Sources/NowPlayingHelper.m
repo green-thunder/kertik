@@ -1,8 +1,9 @@
 // Since macOS 15.4 the private MediaRemote framework answers only programs signed by Apple.
 // So the app loads this library into /usr/bin/perl, which is one (see NowPlaying.swift).
-// stdout: one JSON object per line, whenever what is playing changes.
+// stdout: one JSON object per line, whenever what is playing changes. The cover is in a song's first line only.
 // stdin: "command <MRMediaRemoteCommand>" or "seek <seconds>" per line. Exits when the app closes it.
 #import <Foundation/Foundation.h>
+#import <ImageIO/ImageIO.h>
 
 extern void MRMediaRemoteRegisterForNowPlayingNotifications(dispatch_queue_t);
 extern void MRMediaRemoteGetNowPlayingInfo(dispatch_queue_t, void (^)(CFDictionaryRef));
@@ -12,8 +13,27 @@ extern CFStringRef MRNowPlayingClientGetParentAppBundleIdentifier(CFTypeRef);
 extern Boolean MRMediaRemoteSendCommand(int, CFDictionaryRef);
 extern void MRMediaRemoteSetElapsedTime(double);
 
+/// Spotify's web player gives 1.6 MB, uncompressed, which held up the app for a third of a second each time.
+/// The notch shows a cover at 272 pixels at most.
+static NSData *smaller(NSData *art) {
+    if (art.length < 100000) return art;
+    CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)art, NULL);
+    NSDictionary *size = @{(id)kCGImageSourceCreateThumbnailFromImageAlways: @YES, (id)kCGImageSourceThumbnailMaxPixelSize: @400};
+    CGImageRef image = source ? CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)size) : NULL;
+    if (source) CFRelease(source);
+    if (!image) return nil;
+    NSMutableData *jpeg = [NSMutableData data];
+    CGImageDestinationRef file = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)jpeg, CFSTR("public.jpeg"), 1, NULL);
+    CGImageDestinationAddImage(file, image, (__bridge CFDictionaryRef)@{(id)kCGImageDestinationLossyCompressionQuality: @0.9});
+    BOOL done = CGImageDestinationFinalize(file);
+    CFRelease(file);
+    CGImageRelease(image);
+    return done ? jpeg : nil;
+}
+
 static void emit(void) {
-    static NSData *last;
+    static NSData *last, *cover;
+    static NSString *song;
     dispatch_queue_t main = dispatch_get_main_queue();
     MRMediaRemoteGetNowPlayingClient(main, ^(CFTypeRef client) {
         // Sound from a web view comes from a WebKit process: its parent is the app, such as Safari or Kertik itself.
@@ -34,7 +54,12 @@ static void emit(void) {
             out[@"rate"] = get(@"PlaybackRate");
             NSDate *timestamp = get(@"Timestamp");
             if (timestamp) out[@"timestamp"] = @(timestamp.timeIntervalSince1970);
-            out[@"art"] = [get(@"ArtworkData") base64EncodedStringWithOptions:0];
+            // Every report brings the cover along, but the app keeps the one it has until the song or the cover is another.
+            NSData *art = get(@"ArtworkData");
+            NSString *name = [NSString stringWithFormat:@"%@\n%@", out[@"title"], out[@"artist"]];
+            if (![name isEqual:song] || ![art isEqual:cover]) out[@"art"] = [smaller(art) base64EncodedStringWithOptions:0];
+            song = name;
+            cover = [art copy];
             out[@"app"] = bundleID;
             // Live streams report an infinite duration, which JSON cannot hold.
             for (NSString *key in out.allKeys)
