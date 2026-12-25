@@ -34,7 +34,7 @@ import AppKit
     precondition(timer.remaining == 0 && rang == 1, "rings once, even after sleeping past the end")
     precondition(clockText(1500) == "25:00" && clockText(0.2) == "0:01" && clockText(3661) == "1:01:01")
     precondition(clockText(1e300) == "99:59:59" && clockText(.infinity) == "99:59:59" && clockText(-5) == "0:00", "no length a page claims can end the app")
-    let here = ["https://open.spotify.com/x", "https://accounts.google.com/o"], away = ["https://spotify.com.evil.example/", "http://open.spotify.com/", "https://notspotify.com/", "file:///etc/hosts"]
+    let here = ["https://open.spotify.com/x", "https://accounts.google.com/o"], away = ["https://spotify.com.evil.example/", "http://open.spotify.com/", "https://notspotify.com/", "https://l.facebook.com/l.php", "file:///etc/hosts"]
     precondition(here.allSatisfy { SpotifyWindow.staysHere(URL(string: $0)) } && !away.contains { SpotifyWindow.staysHere(URL(string: $0)) }, "only Spotify and its sign-ins open in its window")
 
     let suite = "app.kertik.self-check", defaults = UserDefaults(suiteName: suite)!

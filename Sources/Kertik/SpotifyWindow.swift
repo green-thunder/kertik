@@ -53,16 +53,19 @@ import WebKit
         }
     }
 
-    /// Spotify and the sign-ins it offers. The window shows no address, so anything else belongs in the browser.
+    /// Spotify and the sign-ins it offers. Any other link belongs in the browser.
     nonisolated static func staysHere(_ url: URL?) -> Bool {
         guard let url, url.scheme == "https", let host = url.host()?.lowercased() else { return false }
-        return ["spotify.com", "accounts.google.com", "appleid.apple.com", "facebook.com"].contains { host == $0 || host.hasSuffix("." + $0) }
+        return host == "spotify.com" || host.hasSuffix(".spotify.com") || ["accounts.google.com", "appleid.apple.com", "www.facebook.com", "m.facebook.com"].contains(host)
     }
     private func openOutside(_ url: URL?) {
         if let url, ["https", "http"].contains(url.scheme) { NSWorkspace.shared.open(url) }
     }
 
-    // Only links the user clicks: a sign-in passes through other addresses by itself.
+    // Only links the user clicks: a sign-in passes through other addresses by itself. The title says where that led.
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        window?.title = webView.url?.host() ?? "Spotify"
+    }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard action.navigationType == .linkActivated, action.targetFrame?.isMainFrame == true, !Self.staysHere(action.request.url) else { return .allow }
         openOutside(action.request.url)
