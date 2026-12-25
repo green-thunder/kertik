@@ -202,7 +202,8 @@ struct Todo: Codable, Identifiable, Equatable {
 }
 
 func clockText(_ seconds: TimeInterval) -> String {
-    let s = Int(seconds.rounded(.up))
+    // A web page can claim any length for its song, and Int() of a number too large for it ends the app.
+    let s = Int(min(max(seconds, 0), 359_999).rounded(.up))
     return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
 }
 

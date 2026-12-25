@@ -2,7 +2,7 @@ import WebKit
 
 /// Spotify's own web player in a window of Kertik's, for a Mac without the Spotify app: no browser has to stay open.
 /// The user signs in there once. Closing the window leaves the music playing, and the notch controls it like any other player.
-@MainActor final class SpotifyWindow: NSObject, NSWindowDelegate, WKUIDelegate {
+@MainActor final class SpotifyWindow: NSObject, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate {
     static let shared = SpotifyWindow()
     private var window: NSWindow?, web: WKWebView?
     private var rest: Timer?, quietSince: Date?
@@ -32,7 +32,7 @@ import WebKit
         let setup = WKWebViewConfiguration()
         setup.applicationNameForUserAgent = "Version/18.3 Safari/605.1.15" // the same engine; without it Spotify sends the page for phones
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1040, height: 720), configuration: setup)
-        web.uiDelegate = self
+        (web.uiDelegate, web.navigationDelegate) = (self, self)
         web.load(URLRequest(url: URL(string: "https://open.spotify.com/")!))
         self.web = web
         rest = .common(every: 60) { [weak self] in self?.unloadIfQuiet() }
@@ -53,9 +53,24 @@ import WebKit
         }
     }
 
+    /// Spotify and the sign-ins it offers. The window shows no address, so anything else belongs in the browser.
+    nonisolated static func staysHere(_ url: URL?) -> Bool {
+        guard let url, url.scheme == "https", let host = url.host()?.lowercased() else { return false }
+        return ["spotify.com", "accounts.google.com", "appleid.apple.com", "facebook.com"].contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+    private func openOutside(_ url: URL?) {
+        if let url, ["https", "http"].contains(url.scheme) { NSWorkspace.shared.open(url) }
+    }
+
+    // Only links the user clicks: a sign-in passes through other addresses by itself.
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard action.navigationType == .linkActivated, action.targetFrame?.isMainFrame == true, !Self.staysHere(action.request.url) else { return .allow }
+        openOutside(action.request.url)
+        return .cancel
+    }
     // Links that ask for a new window.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        webView.load(action.request)
+        if Self.staysHere(action.request.url) { webView.load(action.request) } else { openOutside(action.request.url) }
         return nil
     }
 
