@@ -1,7 +1,8 @@
 import WebKit
 
 /// Spotify's own web player in a window of Kertik's, for a Mac without the Spotify app: no browser has to stay open.
-/// The user signs in there once. Closing the window leaves the music playing, and the notch controls it like any other player.
+/// The user signs in there once. After that the notch can start the music without showing it, and controls it like any
+/// other player. Closing the window leaves the music playing.
 @MainActor final class SpotifyWindow: NSObject, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate {
     static let shared = SpotifyWindow()
     private var window: NSWindow?, web: WKWebView?
@@ -9,7 +10,46 @@ import WebKit
     /// The app the user was in, which gets the keyboard back afterwards.
     private var before: NSRunningApplication?
 
+    /// Goes on with the last song, in the background. False when it is up to the user: to sign in, or to pick something.
+    // shortcut: presses the button on Spotify's page, which a new page may name otherwise; then the window opens instead
+    func play(until isPlaying: () -> Bool) async -> Bool {
+        let web = prepare().web
+        var pressed: Date?
+        for _ in 0..<50 { // The page takes about six seconds, and this waits 25.
+            if isPlaying() { return true }
+            // Early on the button may do nothing yet. Pressed again too soon it would pause.
+            let mayPress = pressed.map { Date().timeIntervalSince($0) > 5 } ?? true
+            let answer = try? await web.evaluateJavaScript("""
+                (() => {
+                    if (navigator.mediaSession.playbackState === 'playing') return 'playing';
+                    if (document.querySelector('[data-testid="login-button"]')) return 'sign in';
+                    const button = document.querySelector('[data-testid="control-button-playpause"]');
+                    if (!\(mayPress) || !button || button.disabled) return 'wait';
+                    button.click();
+                    return 'pressed';
+                })()
+                """) as? String
+            switch answer {
+            case "playing": return true
+            case "sign in": return false
+            case "pressed": pressed = Date()
+            default: break
+            }
+            try? await Task.sleep(for: .seconds(0.5))
+        }
+        return false
+    }
+
     func show() {
+        let window = prepare().window
+        Self.addEditMenu()
+        if !NSApp.isActive { before = NSWorkspace.shared.frontmostApplication }
+        NSApp.activate(ignoringOtherApps: true) // plain activate() may leave it behind the app in front
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Sound starts only in a page that is in a window, though the window need not be on screen.
+    private func prepare() -> (window: NSWindow, web: WKWebView) {
         let web = web ?? load()
         let window = window ?? NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1040, height: 720), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
         if self.window == nil {
@@ -19,11 +59,8 @@ import WebKit
             window.setFrameAutosaveName("Spotify")
             self.window = window
         }
-        window.contentView = web
-        Self.addEditMenu()
-        if !NSApp.isActive { before = NSWorkspace.shared.frontmostApplication }
-        NSApp.activate(ignoringOtherApps: true) // plain activate() may leave it behind the app in front
-        window.makeKeyAndOrderFront(nil)
+        if window.contentView !== web { window.contentView = web }
+        return (window, web)
     }
 
     func windowWillClose(_ notification: Notification) { before?.activate() }
@@ -31,6 +68,7 @@ import WebKit
     private func load() -> WKWebView {
         let setup = WKWebViewConfiguration()
         setup.applicationNameForUserAgent = "Version/18.3 Safari/605.1.15" // the same engine; without it Spotify sends the page for phones
+        setup.mediaTypesRequiringUserActionForPlayback = [] // the notch presses play too
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1040, height: 720), configuration: setup)
         (web.uiDelegate, web.navigationDelegate) = (self, self)
         web.load(URLRequest(url: URL(string: "https://open.spotify.com/")!))

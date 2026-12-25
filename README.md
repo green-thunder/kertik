@@ -61,7 +61,7 @@ This tab needs [ccs](https://github.com/green-thunder/claude-code-account-switch
 
 <img src="docs/music.png" alt="The Music tab: the cover, the song, a seek bar and the player's buttons">
 
-Whatever the Mac plays, in an app or a browser tab. The buttons stay in the closed notch, and <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd> with <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> goes back, pauses and skips from any app. No Spotify app? Kertik has a window with Spotify's own web player, so no browser has to stay open.
+Whatever the Mac plays, in an app or a browser tab. The buttons stay in the closed notch, and <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd> with <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> goes back, pauses and skips from any app. No Spotify app? Sign in once in Kertik's own Spotify window. After that <b>Play Spotify</b> in the notch goes on with your last song, with no window and no browser open.
 
 ### The Touch Bar, if you have one
 

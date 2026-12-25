@@ -30,6 +30,8 @@ struct Track: Decodable, Equatable {
     @Published private(set) var playerIcon: NSImage?
     /// True while something plays and for five minutes after a pause: a browser tab can stay paused for days.
     @Published private(set) var showsControls = false { didSet { updateShortcuts() } }
+    /// Spotify's page is loading to go on with the last song.
+    @Published private(set) var isStarting = false
     /// The keys work only while the controls are shown; the user can switch them off for good.
     @Published var usesShortcuts = !UserDefaults.standard.bool(forKey: "shortcutsOff") {
         didSet {
@@ -118,6 +120,16 @@ struct Track: Decodable, Equatable {
     }
 
     static let hasSpotifyApp = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "spotify:")!) != nil
+
+    /// Plays the last song without a window, which opens only if the user has to sign in or pick something.
+    func startSpotify() {
+        guard !isStarting else { return }
+        isStarting = true
+        Task {
+            if await !SpotifyWindow.shared.play(until: { self.track?.isPlaying == true }) { SpotifyWindow.shared.show() }
+            isStarting = false
+        }
+    }
 
     /// Brings the player to the front, or opens Spotify when nothing is playing.
     func openPlayer() {

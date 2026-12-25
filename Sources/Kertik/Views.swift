@@ -292,7 +292,7 @@ private struct NowPlayingView: View {
                 PlayerButtons(player: player).frame(maxWidth: .infinity)
             } else {
                 Text("Nothing is playing").foregroundStyle(.white.opacity(0.7))
-                Button("Open Spotify") { player.openPlayer() }.buttonStyle(PillButton())
+                StartButton(player: player)
             }
         }
     }
@@ -338,6 +338,21 @@ private struct MiniPlayer: View {
             .padding(.leading, compact ? 0 : 5)
             .card(0.07, radius: 9)
             .padding(.trailing, 6)
+        }
+    }
+}
+
+/// For when nothing is playing. Without the Spotify app Kertik plays it itself.
+private struct StartButton: View {
+    @ObservedObject var player: NowPlaying
+
+    var body: some View {
+        if NowPlaying.hasSpotifyApp {
+            Button("Open Spotify") { player.openPlayer() }.buttonStyle(PillButton(prominent: true))
+        } else {
+            Button { player.startSpotify() } label: { Label(player.isStarting ? "Starting…" : "Play Spotify", systemImage: "play.fill") }
+                .buttonStyle(PillButton(prominent: true)).disabled(player.isStarting)
+                .help("Goes on with your last song, without a window")
         }
     }
 }
@@ -433,7 +448,10 @@ private struct MusicView: View {
         } else {
             VStack(spacing: 0) {
                 EmptyHint(text: "Play something in Spotify or any other player")
-                Button("Open Spotify") { player.openPlayer() }.buttonStyle(PillButton(prominent: true))
+                HStack(spacing: 8) {
+                    StartButton(player: player)
+                    if !NowPlaying.hasSpotifyApp { Button("Open Spotify") { player.openPlayer() }.buttonStyle(PillButton()) }
+                }
             }
         }
     }
