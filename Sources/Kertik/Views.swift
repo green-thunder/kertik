@@ -155,11 +155,11 @@ final class PagesView: NSView {
 
 struct IconButton: View {
     static let size = CGSize(width: 30, height: 24)
-    let title: String, icon: String, active: Bool, highlighted: Bool, action: () -> Void
+    let title: String, icon: String, active: Bool, highlighted: Bool, turning: Bool, action: () -> Void
     @State private var hovering = false
-    /// `highlighted` is off where something else marks the active one.
-    init(_ title: String, icon: String, active: Bool = false, highlighted: Bool = true, action: @escaping () -> Void) {
-        (self.title, self.icon, self.active, self.highlighted, self.action) = (title, icon, active, highlighted, action)
+    /// `highlighted` is off where something else marks the active one. `turning` is for the refresh arrow, while it works.
+    init(_ title: String, icon: String, active: Bool = false, highlighted: Bool = true, turning: Bool = false, action: @escaping () -> Void) {
+        (self.title, self.icon, self.active, self.highlighted, self.turning, self.action) = (title, icon, active, highlighted, turning, action)
     }
 
     var body: some View {
@@ -167,6 +167,7 @@ struct IconButton: View {
             Label(title, systemImage: icon)
                 .labelStyle(.iconOnly)
                 .font(.system(size: 13, weight: .medium))
+                .modifier(Turning(on: turning))
                 .frame(width: Self.size.width, height: Self.size.height)
                 .card(active ? (highlighted ? 0.18 : 0) : hovering ? 0.08 : 0, radius: 8)
                 .contentShape(Rectangle())
@@ -176,6 +177,25 @@ struct IconButton: View {
         .onHover { hovering = $0 }
         .help(title)
         .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// Turns "arrow.clockwise" one whole turn at a time, so it always comes to rest upright.
+private struct Turning: ViewModifier {
+    let on: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var turns = 0.0
+
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees(turns * 360), anchor: UnitPoint(x: 0.5, y: 0.575)) // The middle of its circle, not of the symbol.
+            .opacity(on && reduceMotion ? 0.4 : 1)
+            .task(id: on) {
+                while on, !reduceMotion, !Task.isCancelled {
+                    withAnimation(.easeInOut(duration: 0.8)) { turns += 1 }
+                    try? await Task.sleep(for: .seconds(0.8))
+                }
+            }
     }
 }
 

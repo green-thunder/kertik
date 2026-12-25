@@ -62,9 +62,7 @@ struct ClaudeView: View {
                 Button(editing ? "Done" : "Auto-switch") { editing.toggle() }.buttonStyle(PillButton(prominent: editing))
             }
             if !claude.accounts.isEmpty { resets }
-            IconButton("Refresh", icon: "arrow.clockwise") { claude.refresh() }
-                .rotationEffect(.degrees(claude.busy ? 360 : 0))
-                .animation(claude.busy ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default, value: claude.busy)
+            IconButton("Refresh", icon: "arrow.clockwise", turning: claude.busy) { claude.refresh() }
             Menu {
                 Button("Usage and resets on claude.ai…") { open("usage") }
                 Button("Devices and sessions on claude.ai…") { open("account") }
