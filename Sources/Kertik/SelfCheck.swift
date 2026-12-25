@@ -105,6 +105,11 @@ import AppKit
     let model = NotchModel(), widths = ItemView.squeezes.map { ItemView.width(model, squeeze: $0) }
     precondition(ItemView.command(at: 45, model) == nil, "no music, no buttons: a click opens the notch")
     precondition(widths == widths.sorted(by: >) && widths.last! < widths[0], "each step makes the item shorter: \(widths)")
+    precondition(widths.allSatisfy { $0.truncatingRemainder(dividingBy: 2) == 0 }, "exactly in the middle: \(widths)")
+    // On a 1680 point screen, with the icons from 1129 on.
+    let fits = { NotchController.fits(300, middle: 840, right: $0, limit: $1) }
+    precondition(fits(1129, -.infinity) && fits(1129, 600) && !fits(1129, 700) && !fits(980, -.infinity), "in the middle, unless menus or icons are there")
+    precondition(NotchController.fits(300, middle: nil, right: 1129, limit: 800) && !NotchController.fits(300, middle: nil, right: 1129, limit: 830))
 
     precondition(Quack.gain(0) == 0.5 && abs(Quack.gain(-20) - 0.05) < 0.001 && Quack.gain(30) == 1, "quieter when the Mac is louder, never beyond full")
 

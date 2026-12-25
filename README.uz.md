@@ -21,7 +21,7 @@
 
 <img src="docs/closed.png" alt="Yopiq notch: qoplon bolasi, Claude'ning 5 soatlik va haftalik limiti, protsessor, xotira va diskdagi bo'sh joy">
 
-Yopiq turganda menyu qatorida eng kerakli raqamlarni ko'rsatadi. Ustiga borsangiz ochiladi, ketsangiz yopiladi. Qoplon bolasi yuradi, musiqaga raqsga tushadi, Claude limiti tugaganda esa uxlab qoladi.
+Yopiq turganda menyu qatorining o'rtasida eng kerakli raqamlarni ko'rsatadi. Ustiga borsangiz ochiladi, ketsangiz yopiladi. Qoplon bolasi yuradi, musiqaga raqsga tushadi, Claude limiti tugaganda esa uxlab qoladi.
 
 <h2 id="ornatish">O'rnatish</h2>
 

@@ -3,14 +3,18 @@ import Combine
 import SwiftUI
 
 /// Owns the menu bar item and the panel: where the panel sits, when it opens and when it closes.
-/// On a Mac without a notch the item is drawn as one. It is still an ordinary menu bar item, so macOS
-/// gives it its own room, and while closed it can never cover another app's menus or icons.
+/// On a Mac without a notch one is drawn, always in the middle of the screen, where no menu bar item can be put.
+/// The item is then blank and as long as from the notch to the next icon: it keeps other icons out from under
+/// the notch, and macOS hides it when the front app's menus reach that far, so the notch knows to be narrower.
 @MainActor final class NotchController: NSObject {
     private static let shadowMargin: CGFloat = 28
 
     private let model = NotchModel()
     private let panel = NotchPanel()
     private let statusItem = NSStatusBar.system.statusItem(withLength: 240)
+    /// The drawn notch while it is closed. The panel opens over it.
+    private let closedNotch = NotchPanel()
+    private let item: DropView
     /// Leads model.isOpen: the window has to have its size before the notch grows into it.
     private var isOpen = false
     private var watcher: Timer?
@@ -19,28 +23,21 @@ import SwiftUI
     private var menuIsOpen = false
     private var limitsTouchBar: LimitsTouchBar?
     private var hoverPending = false
-    /// Where the left edge of the item was when it did not fit, by the app whose menus were in the way.
+    /// Where the left edge was when the item did not fit, by the app whose menus were in the way.
     private var hiddenAt: [pid_t: CGFloat] = [:]
     private var fitCheck: DispatchWorkItem?
     private var cancellables: Set<AnyCancellable> = []
 
     override init() {
+        item = DropView(host(ItemView(model: model)))
         super.init()
         let content = DropView(NotchView(model))
         panel.contentView = content
+        closedNotch.level = .mainMenu + 2 // Over the menu bar and its items, under the panel.
 
         let button = statusItem.button!
-        let item = DropView(host(ItemView(model: model)))
-        item.letsClicksThrough = true
-        item.translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(item)
-        NSLayoutConstraint.activate([
-            item.leadingAnchor.constraint(equalTo: button.leadingAnchor), item.trailingAnchor.constraint(equalTo: button.trailingAnchor),
-            // The button is a little shorter than the menu bar.
-            item.centerYAnchor.constraint(equalTo: button.centerYAnchor), item.heightAnchor.constraint(equalToConstant: NSStatusBar.system.thickness),
-        ])
         button.target = self
-        button.action = #selector(clicked)
+        button.action = #selector(pressed)
         (button.cell as? NSButtonCell)?.highlightsBy = []
 
         content.onHover = { [weak self] in self?.hovered() }
@@ -80,7 +77,11 @@ import SwiftUI
             .sink { [weak self] _ in self?.updateItem() }
             .store(in: &cancellables)
         NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification, object: button.window)
-            .sink { [weak self] _ in self?.checkFit() }
+            .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.activeSpaceDidChangeNotification))
+            .sink { [weak self] _ in
+                self?.showWithMenuBar()
+                self?.checkFit()
+            }
             .store(in: &cancellables)
         // A menu reaches outside the panel, so the pointer may leave while one is open.
         NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)
@@ -109,15 +110,28 @@ import SwiftUI
 
     private func updateItem() {
         let timeLeft = model.timer.remaining > 0 ? clockText(model.timer.remaining) : nil
-        let limit = hiddenAt[frontApp] ?? -.infinity
-        let squeeze = ItemView.squeezes.first { itemFrame.maxX - ItemView.width(model, squeeze: $0) > limit } ?? ItemView.squeezes.upperBound
+        let limit = hiddenAt[frontApp] ?? -.infinity, screen = menuBarScreen
+        let squeeze = ItemView.squeezes.first {
+            Self.fits(ItemView.width(model, squeeze: $0), middle: model.hasNotch ? nil : screen.midX, right: itemFrame.maxX, limit: limit)
+        } ?? ItemView.squeezes.upperBound
         if model.squeeze != squeeze { model.squeeze = squeeze }
-        let length = ItemView.width(model, squeeze: squeeze)
+        var length = ItemView.width(model, squeeze: squeeze)
+        if !model.hasNotch {
+            closedNotch.setFrame(NSRect(x: screen.midX - length / 2, y: screen.maxY - itemFrame.height, width: length, height: itemFrame.height), display: true)
+            length = max(itemFrame.maxX - closedNotch.frame.minX, 1)
+        }
         if statusItem.length != length {
             statusItem.length = length
             checkFit()
         }
         statusItem.button?.setAccessibilityLabel(timeLeft.map { "Kertik, \($0) left" } ?? "Kertik")
+    }
+
+    /// Whether a closed notch this wide keeps clear of the front app's menus, which hid an item that began at `limit`,
+    /// and, where it is drawn in the `middle` of the screen, of the icons, which begin at `right`.
+    nonisolated static func fits(_ width: CGFloat, middle: CGFloat?, right: CGFloat, limit: CGFloat) -> Bool {
+        guard let middle else { return right - width > limit }
+        return middle - width / 2 > limit && middle + width / 2 <= right
     }
 
     private var frontApp: pid_t { NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0 }
@@ -127,22 +141,32 @@ import SwiftUI
     private func checkFit() {
         fitCheck?.cancel()
         let check = DispatchWorkItem { [weak self] in
-            guard let self, self.isCrowdedOut else { return }
-            self.hiddenAt[self.frontApp] = self.itemFrame.maxX - self.statusItem.length
+            guard let self else { return }
+            self.showWithMenuBar()
+            let owners = self.itemOwners
+            guard !owners.isEmpty, !owners.contains(getpid()) else { return }
+            self.hiddenAt[self.frontApp] = self.model.hasNotch ? self.itemFrame.maxX - self.statusItem.length : self.closedNotch.frame.minX
             self.updateItem()
         }
         fitCheck = check
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: check)
     }
 
-    /// Other items are on screen and this one is not. In full screen, or with a hidden menu bar, none are.
-    private var isCrowdedOut: Bool {
+    /// The apps with an item on screen. In full screen, or with a hidden menu bar, there are none.
+    private var itemOwners: [pid_t?] {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[CFString: Any]] ?? []
-        let owners = windows.filter { $0[kCGWindowLayer] as? Int == NSWindow.Level.statusBar.rawValue }.map { $0[kCGWindowOwnerPID] as? pid_t }
-        return !owners.isEmpty && !owners.contains(getpid())
+        return windows.filter { $0[kCGWindowLayer] as? Int == NSWindow.Level.statusBar.rawValue }.map { $0[kCGWindowOwnerPID] as? pid_t }
+    }
+
+    /// The drawn notch comes and goes with the menu bar, so that it is never over a film in full screen.
+    private func showWithMenuBar() {
+        if model.hasNotch || itemOwners.isEmpty { closedNotch.orderOut(nil) } else { closedNotch.orderFrontRegardless() }
     }
 
     private var itemFrame: NSRect { statusItem.button?.window?.frame ?? .zero }
+    private var closedFrame: NSRect { model.hasNotch ? itemFrame : closedNotch.frame }
+    /// The first screen is the one with the menu bar, unless each has its own.
+    private var menuBarScreen: NSRect { (statusItem.button?.window?.screen ?? NSScreen.screens.first)?.frame ?? .zero }
 
     /// The window has to hold the taller of the two tabs until the animation between them is over.
     private func resizeForTab() {
@@ -164,15 +188,27 @@ import SwiftUI
 
         if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
             model.hasNotch = true
+            if item.superview !== statusItem.button, let button = statusItem.button {
+                item.onClick = nil
+                // The button is a little shorter than the menu bar.
+                item.frame = button.bounds.insetBy(dx: 0, dy: (button.bounds.height - NSStatusBar.system.thickness) / 2)
+                item.autoresizingMask = [.width, .minYMargin, .maxYMargin]
+                button.addSubview(item)
+            }
             model.closedSize = CGSize(width: screen.frame.width - left.width - right.width, height: screen.safeAreaInsets.top)
             if !isOpen { size = model.closedSize }
             place(size, over: screen.frame.midX, in: screen.frame)
         } else {
             model.hasNotch = false
+            if closedNotch.contentView !== item {
+                item.onClick = { [weak self] in self?.clicked() }
+                closedNotch.contentView = item
+                showWithMenuBar()
+            }
             guard isOpen else { return panel.orderOut(nil) }
-            // Lies exactly over the drawn notch and grows from there, on whichever screen it was clicked.
-            model.closedSize = CGSize(width: statusItem.length, height: itemFrame.height)
-            place(size, over: itemFrame.midX, in: (statusItem.button?.window?.screen ?? screen).frame)
+            // Lies exactly over the drawn notch and grows from there.
+            model.closedSize = closedNotch.frame.size
+            place(size, over: menuBarScreen.midX, in: menuBarScreen)
         }
     }
 
@@ -185,16 +221,21 @@ import SwiftUI
 
     private var mouseInside: Bool {
         // At the very top of the screen the pointer's y equals maxY, which contains() leaves out.
-        [panel.isVisible ? panel.frame : .zero, itemFrame].contains { $0.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) }
+        [panel.isVisible ? panel.frame : .zero, closedFrame].contains { $0.insetBy(dx: -2, dy: -2).contains(NSEvent.mouseLocation) }
     }
 
     /// The music button of the closed notch that the pointer is on.
     private var commandUnderPointer: NowPlaying.Command? {
-        guard itemFrame.insetBy(dx: 0, dy: -2).contains(NSEvent.mouseLocation) else { return nil }
-        return ItemView.command(at: NSEvent.mouseLocation.x - (itemFrame.midX - statusItem.length / 2), model)
+        guard closedFrame.insetBy(dx: 0, dy: -2).contains(NSEvent.mouseLocation) else { return nil }
+        return ItemView.command(at: NSEvent.mouseLocation.x - (closedFrame.midX - ItemView.width(model, squeeze: model.squeeze) / 2), model)
     }
 
-    @objc private func clicked() {
+    /// VoiceOver can press the blank item too, but a click on what looks like empty menu bar does nothing.
+    @objc private func pressed() {
+        if model.hasNotch || !itemFrame.contains(NSEvent.mouseLocation) { clicked() }
+    }
+
+    private func clicked() {
         if let command = commandUnderPointer { return model.nowPlaying.send(command) }
         // VoiceOver can press the item while the pointer is elsewhere.
         if !mouseInside { holdUntil = Date().addingTimeInterval(4) }
@@ -275,7 +316,8 @@ final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
 
 /// Takes files dragged onto it.
 private final class DropView: NSView {
-    var letsClicksThrough = false
+    /// The view takes every click itself where this is set.
+    var onClick: (() -> Void)?
     var onHover: () -> Void = {}
     var onDragEntered: () -> Void = {}
     var onDrop: ([URL]) -> Void = { _ in }
@@ -289,7 +331,13 @@ private final class DropView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { letsClicksThrough ? nil : super.hitTest(point) }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        // In the menu bar item clicks are for the button behind.
+        superview is NSStatusBarButton ? nil : onClick == nil ? super.hitTest(point) : self
+    }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { if onClick == nil { super.mouseDown(with: event) } }
+    override func mouseUp(with event: NSEvent) { onClick?() }
     override func mouseEntered(with event: NSEvent) { onHover() }
     override func mouseMoved(with event: NSEvent) { onHover() }
 

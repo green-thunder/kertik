@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The closed notch, which is the menu bar item: the cub, what is going on, and the meters.
-/// On a Mac with a real notch it is the same without the black shape.
+/// The closed notch: the cub, what is going on, and the meters.
+/// On a Mac with a real notch it is a menu bar item beside it, the same without the black shape.
 struct ItemView: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var timer: TimerStore
@@ -19,7 +19,7 @@ struct ItemView: View {
 
     private static func padding(_ model: NotchModel, _ squeeze: Int) -> CGFloat { model.hasNotch ? 6 : squeeze == 0 ? 16 : 12 }
 
-    /// From left to right. Fixed widths: the menu bar item has to know its length, and a number that changes must not move the rest.
+    /// From left to right. Fixed widths: the window or menu bar item has to know its length, and a number that changes must not move the rest.
     private static func parts(_ model: NotchModel, _ squeeze: Int) -> [(part: Part, width: CGFloat)] {
         let timing = model.timer.remaining > 0, media = model.nowPlaying.showsControls
         let controls: [(Part, CGFloat)] = media ? [(.controls, control * 3)] : []
@@ -28,9 +28,10 @@ struct ItemView: View {
         return left + [(.meters, Meters.width(system: squeeze < 3))]
     }
 
+    /// Even: windows begin on whole points, and half of it goes to each side of the middle.
     static func width(_ model: NotchModel, squeeze: Int) -> CGFloat {
         let widths = parts(model, squeeze).map(\.width)
-        return padding(model, squeeze) * 2 + widths.reduce(0, +) + gap * CGFloat(widths.count - 1)
+        return ((padding(model, squeeze) * 2 + widths.reduce(0, +) + gap * CGFloat(widths.count - 1)) / 2).rounded(.up) * 2
     }
 
     /// The music button at this distance from the left edge, if there is one.
@@ -67,7 +68,7 @@ struct ItemView: View {
         case .art:
             Artwork(player: player, size: width)
         case .controls:
-            // Pictures only: the click arrives at the menu bar item, which asks command(at:).
+            // Pictures only: the click arrives at the controller, which asks command(at:).
             HStack(spacing: 0) {
                 ForEach(["backward.fill", player.track?.isPlaying == true ? "pause.fill" : "play.fill", "forward.fill"], id: \.self) {
                     Image(systemName: $0).font(.system(size: 9.5)).frame(width: Self.control)

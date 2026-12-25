@@ -27,7 +27,7 @@
 
 <img src="docs/closed.png" alt="The closed notch: the cub, Claude's 5-hour and weekly limits, processor, memory and free disk space">
 
-Closed, it sits in the menu bar with the numbers you keep checking. Hover and it opens. Leave and it closes. The cub does the rest: it walks, dances to your music, and falls asleep when your Claude limit runs out.
+Closed, it sits in the middle of the menu bar with the numbers you keep checking. Hover and it opens. Leave and it closes. The cub does the rest: it walks, dances to your music, and falls asleep when your Claude limit runs out.
 
 ## Install
 
