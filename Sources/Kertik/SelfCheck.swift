@@ -146,6 +146,7 @@ import AppKit
 
     let sums = ["2+3×4", "(2 + 3) * 4", "200+10%", "200-10%", "50%", "200*10%", "-2^2", "2^-1", "1,500 / 3", "7 ÷ 0", "2+", "", "(1", "1)", "2 3", "0.1+0.2"].map(Calculation.value)
     precondition(sums[0...8].elementsEqual([14, 20, 220, 180, 0.5, 20, -4, 0.5, 500]) && sums[9...13].allSatisfy { $0 == nil }, "\(sums)")
+    precondition(["7", "*", "/", "-", "\r", "\u{3}", "\u{1B}", "a", "", "12"].map(Calculation.key) == ["7", "×", "÷", "−", "=", "=", "C", nil, nil, nil])
     precondition(Calculation.format(sums[15]!) == "0.3" && Calculation.format(1234567.5) == "1,234,567.5" && Calculation.value(String(repeating: "(", count: 5000)) == nil)
 
     let zone = { TimeZone(secondsFromGMT: $0 * 3600)! }, evening = Date(timeIntervalSince1970: 20 * 3600)

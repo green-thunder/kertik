@@ -39,7 +39,7 @@ struct ToolView: View {
         switch tool {
         case .currency: CurrencyView(currency: model.currency)
         case .world: WorldView(world: model.world)
-        case .calculator: CalculatorView()
+        case .calculator: CalculatorView(model: model)
         case .color: ColorsView(model: model)
         case .countdown: CountdownView(countdown: model.countdown)
         case .prompter: PrompterView(model: model, tools: model.tools)
@@ -49,7 +49,7 @@ struct ToolView: View {
     }
 }
 
-/// For what costs power: nothing of it goes on unseen.
+/// For what costs power or takes the keyboard: nothing of it goes on unseen.
 private struct WhileSeen<Content: View>: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var tools: OpenTool
@@ -225,6 +225,8 @@ struct InputArea: NSViewRepresentable {
             window?.makeFirstResponder(self)
         }
         override func keyDown(with event: NSEvent) { if !onKey(event) { super.keyDown(with: event) } }
+        // The Edit menu would take ⌘C and ⌘V.
+        override func performKeyEquivalent(with event: NSEvent) -> Bool { window?.firstResponder === self && onKey(event) }
         override func mouseDown(with event: NSEvent) {
             window?.makeFirstResponder(self)
             onClick(convert(event.locationInWindow, from: nil), event.modifierFlags.contains(.control))
@@ -297,15 +299,22 @@ struct Calculation {
         return CurrencyStore.number(String(text[start..<place]))
     }
 
+    /// The calculator's key for what was typed.
+    static func key(_ typed: String) -> String? {
+        ["*": "×", "/": "÷", "-": "−", "\r": "=", "\u{3}": "=", "\u{1B}": "C", "\u{7F}": "⌫"][typed] ?? (typed.count == 1 && "0123456789.,+%^()= ".contains(typed) ? typed : nil)
+    }
+
     static func format(_ value: Double, grouped: Bool = true) -> String {
         value.formatted(.number.locale(Locale(identifier: "en_US")).precision(.significantDigits(1...12)).grouping(grouped ? .automatic : .never))
     }
 }
 
 private struct CalculatorView: View {
+    let model: NotchModel
     private static let keys = [["7", "8", "9", "÷", "C"], ["4", "5", "6", "×", "("], ["1", "2", "3", "−", ")"], ["0", ".", "%", "+", "="]]
     @State private var text = ""
     @State private var past: [(sum: String, value: Double)] = []
+    @State private var answer: String?
     @State private var copied = false
 
     var body: some View {
@@ -314,11 +323,7 @@ private struct CalculatorView: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .trailing, spacing: 4) {
                     TextField("2 + 3 × 4", text: $text).textFieldStyle(.plain).font(.system(size: 17, weight: .medium)).multilineTextAlignment(.trailing).onSubmit(finish)
-                    Button {
-                        guard let value else { return }
-                        copyText(Calculation.format(value, grouped: false))
-                        copied = true
-                    } label: {
+                    Button { _ = copy() } label: {
                         HStack(alignment: .firstTextBaseline) {
                             Text(value == nil ? "" : copied ? "Copied" : "Copy").font(.system(size: 11, weight: .medium)).foregroundStyle(copied ? Color.ice : .white.opacity(0.6))
                             Spacer(minLength: 0)
@@ -354,12 +359,35 @@ private struct CalculatorView: View {
             }
             .fixedSize()
         }
+        .background { WhileSeen(model: model, tools: model.tools, tool: .calculator) { InputArea(onKey: type) } }
         .onChange(of: text) { copied = false }
     }
 
+    private func type(_ event: NSEvent) -> Bool {
+        let typed = event.characters ?? ""
+        if event.modifierFlags.contains(.command) {
+            if typed == "c" { return copy() }
+            guard typed == "v", let sum = NSPasteboard.general.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), Calculation.value(sum) != nil else { return false }
+            press(sum)
+            return true
+        }
+        guard let key = Calculation.key(typed) else { return false }
+        press(key)
+        return true
+    }
+    private func copy() -> Bool {
+        guard let value = Calculation.value(text) else { return false }
+        copyText(Calculation.format(value, grouped: false))
+        copied = true
+        return true
+    }
     private func press(_ key: String) {
+        // A number right after an answer begins a new sum.
+        if text == answer, "0123456789.(".contains(key.prefix(1)) { text = "" }
+        answer = nil
         switch key {
         case "C": text = ""
+        case "⌫": text = String(text.dropLast())
         case "=": finish()
         default: text += key
         }
@@ -369,6 +397,7 @@ private struct CalculatorView: View {
         past.removeAll { $0.sum == text }
         past.append((text, value))
         text = Calculation.format(value, grouped: false)
+        answer = text
     }
 }
 
