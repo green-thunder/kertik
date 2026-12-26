@@ -3,6 +3,7 @@ import SwiftUI
 extension Color {
     static let ice = Color(red: 0.55, green: 0.80, blue: 1.0)
     static let lavender = Color(red: 0.72, green: 0.66, blue: 1.0)
+    static let flag = Color(red: 1.0, green: 0.60, blue: 0.38)
 }
 
 let iceGradient = LinearGradient(colors: [.ice, .lavender], startPoint: .leading, endPoint: .trailing)
@@ -524,7 +525,7 @@ private struct MusicView: View {
                     HStack(spacing: 16) {
                         Text(track.title ?? "").font(.system(size: 20, weight: .bold))
                         Spacer(minLength: 0)
-                        MacVolume(mixer: model.mixer).frame(width: 130)
+                        MacVolume(volume: model.volume).frame(width: 130)
                     }
                     Text(track.artist ?? "").fontWeight(.medium).foregroundStyle(.white.opacity(0.85))
                     Text(track.album ?? "").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
@@ -554,7 +555,7 @@ private struct MusicView: View {
             }
             .task(id: "\(model.shows(.music)) \(track.title ?? "")") {
                 guard model.shows(.music) else { return }
-                await model.mixer.refreshMain()
+                await model.volume.refresh()
                 // A page shows a new song's heart a moment after its name.
                 for wait in [0, 1.5] {
                     try? await Task.sleep(for: .seconds(wait))
@@ -587,9 +588,9 @@ private struct MusicView: View {
 }
 
 private struct MacVolume: View {
-    @ObservedObject var mixer: Mixer
+    @ObservedObject var volume: VolumeStore
     var body: some View {
-        if let main = mixer.main { VolumeSlider(volume: main, set: mixer.setMain) }
+        if let main = volume.main { VolumeSlider(volume: main, set: volume.set) }
     }
 }
 

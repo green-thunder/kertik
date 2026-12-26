@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A tiny snowy valley in your Mac's notch.</b><br>
-  Claude limits, music, files, ten small tools and seven games, one hover away. No notch on your Mac? Kertik draws one.
+  Claude limits, music, files, eight small tools and seven games, one hover away. No notch on your Mac? Kertik draws one.
 </p>
 
 <p align="center">
@@ -63,9 +63,9 @@ This tab needs [ccs](https://github.com/green-thunder/claude-code-account-switch
 
 Whatever the Mac plays, in an app or a browser tab. Shuffle, repeat and like show up when the player has them. The buttons stay in the closed notch, and <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd> with <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> goes back, pauses and skips from any app. No Spotify app? Sign in once in Kertik's own Spotify window. After that <b>Play Spotify</b> in the notch goes on with your last song, with no window and no browser open.
 
-### Ten small tools
+### Eight small tools
 
-<img src="docs/tools.png" alt="The Tools tab: ten tiles with pixel pictures, for Currency, World clock, Calculator, Color, Countdown, Teleprompter, Mirror, Sound, Stats and Screen time">
+<img src="docs/tools.png" alt="The Tools tab: eight tiles with pixel pictures, for Currency, World clock, Calculator, Color, Countdown, Teleprompter, Stats and Screen time">
 
 Each tile already tells you something: today's dollar, the days left, your screen time. Open one, and the others stay a click away in the strip above it.
 
@@ -77,10 +77,8 @@ Each tile already tells you something: today's dollar, the days left, your scree
 - **World clock:** every city under its own sky. Pull the day along to find an hour when everyone is awake.
 - **Calculator:** type a whole sum, keep the last ones.
 - **Color:** pick any color on the screen, copy it as HEX, RGB or HSL.
-- **Countdown:** the days left until what you wait for.
+- **Countdown:** the days left until what you wait for. The calendar tells how far off each day is before you pick it.
 - **Teleprompter:** your speech rolls right under the camera, at your pace.
-- **Mirror:** a look at yourself before the call.
-- **Sound:** a volume for each app. Needs macOS 14.2.
 - **Stats:** processor, graphics, memory, disk, network, battery and your headphones' charge.
 - **Screen time:** which apps took your day.
 
@@ -117,7 +115,6 @@ Snow run, Fish catch, 2048, Blocks, Minesweeper, Typing and Darts, or a minute o
 - No account, no analytics, no server of ours.
 - Copied text stays in memory. Only what you pin is saved, on this Mac. What password managers mark as private is skipped.
 - Screen time is counted by Kertik itself and stays on this Mac.
-- The camera is on only while the Mirror is open. An app's sound passes through Kertik only when you change its volume. Neither is recorded or sent.
 - The quack counts key presses. It never reads which keys.
 - Claude logins stay with `ccs` in the Keychain. Kertik never touches them.
 - When a player gives no cover, Kertik asks Apple's iTunes search for one. That sends the song's and artist's names, nothing else.
@@ -128,7 +125,7 @@ Snow run, Fish catch, 2048, Blocks, Minesweeper, Typing and Darts, or a minute o
 - **Light:** about 1% of one processor core while closed and 40 MB of memory, measured on a 2018 MacBook Pro.
 - **Respects Reduce Motion:** the snow and the cub stay still.
 - **Scriptable:** `~/Applications/Kertik.app/Contents/MacOS/Kertik --status` prints the numbers and the song as JSON. `--player previous|toggle|next` controls the music.
-- **Permissions:** Kertik asks for the camera when you first open the Mirror, and for system audio when you first change an app's volume. After an update macOS may ask again.
+- **Permissions:** none. Kertik asks for no camera, microphone, screen recording or accessibility access.
 - **Private macOS calls:** the player and the Touch Bar use some, because macOS has no public ones for this. A future macOS may break those two parts.
 - **Tested on one Intel Mac** with macOS 15 and no real notch. The build targets Apple silicon and real notches too, but I haven't tried them. [Tell me](https://github.com/green-thunder/kertik/issues) if something looks off.
 

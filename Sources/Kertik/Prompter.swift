@@ -1,7 +1,4 @@
-import AVFoundation
 import SwiftUI
-
-// MARK: - Teleprompter
 
 /// The words of a speech, moving by right under the camera.
 struct PrompterView: View {
@@ -125,66 +122,4 @@ private struct RunningPrompt: View {
         static let defaultValue: CGFloat = 0
         static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
     }
-}
-
-// MARK: - Mirror
-
-/// The camera's picture, the way a mirror shows it. The camera is on only while this is on screen, and nothing is kept.
-struct MirrorView: View {
-    @State private var access = AVCaptureDevice.authorizationStatus(for: .video)
-
-    var body: some View {
-        Group {
-            switch access {
-            case .authorized:
-                Camera().clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)).aspectRatio(16 / 9, contentMode: .fit)
-                    .accessibilityLabel("Mirror")
-            case .notDetermined: Text("macOS asks whether Kertik may use the camera").foregroundStyle(.white.opacity(0.7))
-            default:
-                VStack(spacing: 12) {
-                    Text("Kertik may not use the camera yet").foregroundStyle(.white.opacity(0.7))
-                    Button("Open System Settings") { NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")!) }.buttonStyle(PillButton())
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task {
-            if access == .notDetermined { _ = await AVCaptureDevice.requestAccess(for: .video) }
-            access = AVCaptureDevice.authorizationStatus(for: .video)
-        }
-    }
-
-    private struct Camera: NSViewRepresentable {
-        func makeNSView(context: Context) -> CameraView { CameraView() }
-        func updateNSView(_ view: CameraView, context: Context) {}
-        static func dismantleNSView(_ view: CameraView, coordinator: ()) { view.stop() }
-    }
-}
-
-private final class CameraView: NSView {
-    private let session = AVCaptureSession()
-    /// Starting takes a moment, which the main thread does not have.
-    private let queue = DispatchQueue(label: "app.kertik.camera")
-
-    init() {
-        super.init(frame: .zero)
-        let picture = AVCaptureVideoPreviewLayer(session: session)
-        picture.videoGravity = .resizeAspectFill
-        layer = picture
-        wantsLayer = true
-        queue.async { [session] in
-            guard let camera = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: camera), session.canAddInput(input) else { return }
-            session.addInput(input)
-            DispatchQueue.main.async {
-                picture.connection?.automaticallyAdjustsVideoMirroring = false
-                picture.connection?.isVideoMirrored = true
-            }
-        }
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func viewDidMoveToWindow() {
-        if window == nil { stop() } else { queue.async { [session] in session.startRunning() } }
-    }
-    func stop() { queue.async { [session] in session.stopRunning() } }
 }

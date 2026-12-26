@@ -3,10 +3,7 @@ import SwiftUI
 /// What the Tools tab offers.
 enum Utility: String, CaseIterable {
     case currency = "Currency", world = "World clock", calculator = "Calculator", color = "Color", countdown = "Countdown"
-    case prompter = "Teleprompter", mirror = "Mirror", sound = "Sound", stats = "Stats", screenTime = "Screen time"
-
-    /// Of the panel. The same for nearly all, so that going from one to the next moves nothing.
-    var height: CGFloat { self == .mirror ? 354 : 304 }
+    case prompter = "Teleprompter", stats = "Stats", screenTime = "Screen time"
 }
 
 /// Which tool is open, nil for the tiles. Apart from the model, so that a change of it leaves the tabs and all else in the notch alone.
@@ -27,7 +24,7 @@ struct ToolsView: View {
                 Pages(model: model, page: .tool(open))
             }
         } else {
-            LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: 5), spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: 4), spacing: 8) {
                 ForEach(Utility.allCases, id: \.self) { tool in ToolTile(model: model, tool: tool) }
             }
         }
@@ -35,7 +32,7 @@ struct ToolsView: View {
 }
 
 struct ToolView: View {
-    /// Not observed: with every tool kept, each change of it would go through all ten.
+    /// Not observed: with every tool kept, each change of it would go through all of them.
     let model: NotchModel, tool: Utility
 
     var body: some View {
@@ -46,15 +43,13 @@ struct ToolView: View {
         case .color: ColorsView(model: model)
         case .countdown: CountdownView(countdown: model.countdown)
         case .prompter: PrompterView(model: model, tools: model.tools)
-        case .mirror: WhileSeen(model: model, tools: model.tools, tool: tool) { MirrorView() }
-        case .sound: WhileSeen(model: model, tools: model.tools, tool: tool) { SoundView(mixer: model.mixer) }
         case .stats: WhileSeen(model: model, tools: model.tools, tool: tool) { StatsView(stats: model.stats) }
         case .screenTime: ScreenTimeView(screenTime: model.screenTime)
         }
     }
 }
 
-/// For what costs power or looks at the user: nothing of it goes on unseen.
+/// For what costs power: nothing of it goes on unseen.
 private struct WhileSeen<Content: View>: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var tools: OpenTool
@@ -89,7 +84,7 @@ private struct StripButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                ToolIcon(tool: tool, pixel: 1).opacity(isOpen || hovering ? 1 : 0.65)
+                PixelIcon(picture: tool.picture, pixel: 1).opacity(isOpen || hovering ? 1 : 0.65)
                 if isOpen { Text(tool.rawValue).font(.system(size: 12, weight: .semibold)).fixedSize().transition(.opacity) }
             }
             .padding(.horizontal, isOpen ? 12 : 9).frame(height: 28)
@@ -108,23 +103,9 @@ private struct ToolTile: View {
     let model: NotchModel, tool: Utility
     @AppStorage("colors") private var colors = ""
     @AppStorage("promptText") private var speech = ""
-    @State private var hovering = false
 
     var body: some View {
-        Button { model.tools.open = tool } label: {
-            VStack(alignment: .leading, spacing: 1) {
-                ToolIcon(tool: tool, pixel: 2).offset(y: hovering ? -2 : 0).padding(.bottom, 7)
-                Text(tool.rawValue).font(.system(size: 12.5, weight: .semibold)).minimumScaleFactor(0.8)
-                detail.font(.system(size: 10.5, weight: .medium).monospacedDigit()).foregroundStyle(.white.opacity(0.7))
-            }
-            .lineLimit(1)
-            .padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading).frame(height: 86)
-            .card(hovering ? 0.16 : 0.08)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.spring(duration: 0.25, bounce: 0.4), value: hovering)
+        Tile(title: tool.rawValue, picture: tool.picture, height: 86) { model.tools.open = tool } detail: { detail }
     }
 
     @ViewBuilder private var detail: some View {
@@ -146,8 +127,6 @@ private struct ToolTile: View {
             }
         }
         case .prompter: Text(speech.isEmpty ? "For your speech" : "\(speech.split(whereSeparator: \.isWhitespace).count) words")
-        case .mirror: Text("Before a call")
-        case .sound: Live(model.mixer) { mixer in mixer.main.map { "Mac at \(Int(($0 * 100).rounded()))%" } ?? "Every app" }
         case .stats: Live(model.stats) { "Processor \($0.reading.cpu)%" }
         case .screenTime: Live(model.screenTime) { "\(clockText(Double($0.total(Date()) / 60))) today" }
         }
@@ -177,27 +156,27 @@ struct ToolFooter<Note: View, Actions: View>: View {
     }
 }
 
-struct Tile: View {
-    let title: String, icon: String
-    var detail: String? = nil
-    let height: CGFloat
+struct Tile<Detail: View>: View {
+    let title: String, picture: CGImage, height: CGFloat
     let action: () -> Void
+    @ViewBuilder let detail: Detail
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 18, weight: .medium)).foregroundStyle(hovering ? Color.ice : .white).frame(height: 22)
-                Text(title).font(.system(size: 12, weight: .semibold)).minimumScaleFactor(0.8)
-                if let detail { Text(detail).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.7)) }
+            VStack(alignment: .leading, spacing: 1) {
+                PixelIcon(picture: picture, pixel: 2).offset(y: hovering ? -2 : 0).padding(.bottom, height > 80 ? 7 : 4)
+                Text(title).font(.system(size: height > 80 ? 12.5 : 12, weight: .semibold)).minimumScaleFactor(0.75)
+                detail.font(.system(size: 10.5, weight: .medium).monospacedDigit()).foregroundStyle(.white.opacity(0.7))
             }
             .lineLimit(1)
-            .frame(maxWidth: .infinity).frame(height: height)
+            .padding(.horizontal, height > 80 ? 12 : 8).frame(maxWidth: .infinity, alignment: .leading).frame(height: height)
             .card(hovering ? 0.16 : 0.08)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .animation(.spring(duration: 0.25, bounce: 0.4), value: hovering)
     }
 }
 
@@ -493,7 +472,7 @@ private struct ColorsView: View {
                 }
             } else {
                 VStack(spacing: 12) {
-                    ToolIcon(tool: .color, pixel: 4)
+                    PixelIcon(picture: Utility.color.picture, pixel: 4)
                     Text("Take any color off the screen. It is copied at once.").foregroundStyle(.white.opacity(0.7))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -567,36 +546,57 @@ extension Color {
 private struct CountdownView: View {
     @ObservedObject var countdown: CountdownStore
     @State private var name = ""
-    @State private var date = Date().addingTimeInterval(7 * 86400)
+    @State private var date = Self.usual
+    @State private var isPicking = false
+    private static var usual: Date { Date().addingTimeInterval(7 * 86400) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TimelineView(.everyMinute) { context in
-                let next = countdown.next(after: context.date)
-                HStack(spacing: 8) {
-                    if let next { NextEvent(event: next.event, days: next.days) { countdown.remove(next.event) } }
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(countdown.events.filter { $0.id != next?.event.id }) { event in EventCard(event: event, now: context.date) { countdown.remove(event) } }
-                        }
-                    }
-                    .scrollIndicators(.never)
-                    .overlay { if countdown.events.isEmpty { EmptyHint(text: "Add a day you are waiting for") } }
-                }
+            ZStack {
+                DayPicker(isShown: isPicking, chosen: date, events: Dictionary(countdown.events.map { (Calendar.current.startOfDay(for: $0.date), $0.name) }) { first, _ in first }) { (date, isPicking) = ($0, false) }
+                    .opacity(isPicking ? 1 : 0).allowsHitTesting(isPicking).accessibilityHidden(!isPicking)
+                cards.opacity(isPicking ? 0 : 1).allowsHitTesting(!isPicking).accessibilityHidden(isPicking)
             }
             .frame(maxHeight: .infinity)
-            HStack(spacing: 10) {
+            .animation(.easeOut(duration: 0.15), value: isPicking)
+            HStack(spacing: 8) {
                 TextField("What are you waiting for?", text: $name).textFieldStyle(.plain).onSubmit(add)
-                DatePicker("Date", selection: $date, displayedComponents: .date).datePickerStyle(.stepperField).labelsHidden()
+                Button { isPicking.toggle() } label: {
+                    HStack(spacing: 7) {
+                        PixelIcon(picture: Utility.countdown.picture, pixel: 1)
+                        Text(date.formatted(.dateTime.weekday().month().day().year())).monospacedDigit()
+                        Image(systemName: "chevron.up").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.6)).rotationEffect(.degrees(isPicking ? 180 : 0))
+                    }
+                }
+                .buttonStyle(PillButton()).fixedSize().help("Choose the day")
                 Button("Add", action: add).buttonStyle(PillButton(prominent: true)).disabled(name.isEmpty)
             }
             .padding(.leading, 14).padding(.trailing, 6).frame(height: 40).card(0.14)
+        }
+        // This view is kept for as long as Kertik runs.
+        .onAppear { if CountdownStore.days(to: date, from: Date()) < 0 { date = Self.usual } }
+        .onDisappear { isPicking = false }
+    }
+
+    private var cards: some View {
+        TimelineView(.everyMinute) { context in
+            let next = countdown.next(after: context.date)
+            HStack(spacing: 8) {
+                if let next { NextEvent(event: next.event, days: next.days) { countdown.remove(next.event) } }
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(countdown.events.filter { $0.id != next?.event.id }) { event in EventCard(event: event, now: context.date) { countdown.remove(event) } }
+                    }
+                }
+                .scrollIndicators(.never)
+                .overlay { if countdown.events.isEmpty { EmptyHint(text: "Add a day you are waiting for") } }
+            }
         }
     }
 
     private func add() {
         countdown.add(name, date)
-        name = ""
+        (name, isPicking) = ("", false)
     }
 }
 

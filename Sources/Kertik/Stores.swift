@@ -81,7 +81,7 @@ enum TabPlace: String, CaseIterable { case top = "Top", bottom = "Bottom", left 
     let currency = CurrencyStore()
     let world = WorldStore()
     let countdown = CountdownStore()
-    let mixer = Mixer()
+    let volume = VolumeStore()
     let screenTime = ScreenTimeStore()
     let cub = CubStore()
     let nowPlaying = NowPlaying()
@@ -95,7 +95,7 @@ enum TabPlace: String, CaseIterable { case top = "Top", bottom = "Bottom", left 
         let height: CGFloat? = switch tab {
         // Every account in sight without scrolling, up to eight.
         case .claude: max(264, 42 + 64 * CGFloat(min(claude.accounts.count, 7)))
-        case .tools: tools.open?.height ?? 244
+        case .tools: tools.open == nil ? 244 : 304
         case .rest: activity?.height
         default: nil
         }

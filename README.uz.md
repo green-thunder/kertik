@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Mac kertigidagi kichkina qorli vodiy.</b><br>
-  Claude limitlari, musiqa, fayllar, o'nta kichik vosita va yettita o'yin bir qarashda. Mac'ingizda notch yo'qmi? Kertik o'zi chizib beradi.
+  Claude limitlari, musiqa, fayllar, sakkizta kichik vosita va yettita o'yin bir qarashda. Mac'ingizda notch yo'qmi? Kertik o'zi chizib beradi.
 </p>
 
 <p align="center">
@@ -57,9 +57,9 @@ Bu bo'limga [ccs](https://github.com/green-thunder/claude-code-account-switcher)
 
 Mac nima chalayotgan bo'lsa, o'sha: dasturda ham, brauzerda ham. Aralashtirish, takrorlash va yoqtirish tugmalari pleyerda bor bo'lsa chiqadi. Tugmalar yopiq notchda ham turadi, <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd> bilan <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> esa istalgan dasturdan oldingi qo'shiqqa o'tkazadi, to'xtatadi va keyingisiga o'tkazadi. Spotify dasturi yo'qmi? Kertik'ning Spotify oynasida hisobingizga bir marta kirasiz. Keyin notchdagi <b>Play Spotify</b> oxirgi qo'shiqni oyna ham, brauzer ham ochmasdan davom ettiradi.
 
-### O'nta kichik vosita
+### Sakkizta kichik vosita
 
-<img src="docs/tools.png" alt="Vositalar bo'limi: valyuta, jahon vaqti, kalkulyator, rang, sanoq, telesuflyor, oyna, ovoz, kompyuter holati va ekran vaqti">
+<img src="docs/tools.png" alt="Vositalar bo'limi: valyuta, jahon vaqti, kalkulyator, rang, sanoq, telesuflyor, kompyuter holati va ekran vaqti">
 
 Har bir katakning o'zida ma'lumot bor: bugungi dollar kursi, qolgan kunlar, ekran vaqti. Bittasini ochsangiz, qolganlari tepadagi qatorda bir bosishda turadi.
 
@@ -71,10 +71,8 @@ Har bir katakning o'zida ma'lumot bor: bugungi dollar kursi, qolgan kunlar, ekra
 - **World clock:** har bir shahar o'z osmoni ostida. Kunni surib, hamma uyg'oq bo'ladigan soatni topasiz.
 - **Calculator:** ifodani to'liq yozasiz, oxirgi hisoblar saqlanib turadi.
 - **Color:** ekrandagi istalgan rangni oling, HEX, RGB yoki HSL ko'rinishida nusxalang.
-- **Countdown:** kutayotgan kuningizga necha kun qolgani.
+- **Countdown:** kutayotgan kuningizga necha kun qolgani. Kalendarda kun ustiga borsangiz, unga necha kun borligi ko'rinadi.
 - **Teleprompter:** nutqingiz kamera tagida o'zingiz tanlagan tezlikda yuradi.
-- **Mirror:** qo'ng'iroqdan oldin o'zingizga bir qarab olasiz.
-- **Sound:** har bir dasturga alohida ovoz balandligi. macOS 14.2 kerak.
 - **Stats:** protsessor, grafika, xotira, disk, tarmoq, batareya va quloqchin zaryadi.
 - **Screen time:** kuningiz qaysi dasturlarga ketgani.
 
@@ -111,7 +109,6 @@ Snow run, Fish catch, 2048, Blocks, Minesweeper, Typing va Darts, yoki uch xil n
 - Ro'yxatdan o'tish ham, kuzatuv ham, bizning server ham yo'q.
 - Nusxalangan matn faqat xotirada turadi. Faqat qadaganingiz shu Mac'da saqlanadi. Parol dasturlari maxfiy deb belgilagani olinmaydi.
 - Ekran vaqtini Kertik o'zi sanaydi, u shu Mac'da qoladi.
-- Kamera faqat Mirror ochiq paytda yonadi. Dastur ovozi faqat siz uning balandligini o'zgartirganda Kertik orqali o'tadi. Ikkisi ham yozib olinmaydi va hech qayerga yuborilmaydi.
 - O'rdak tugma necha marta bosilganini sanaydi, qaysi tugmaligini o'qimaydi.
 - Claude hisoblari `ccs` bilan Keychain'da turadi, Kertik ularga tegmaydi.
 - Pleyer muqova bermasa, Kertik uni Apple'ning iTunes qidiruvidan so'raydi. Faqat qo'shiq va ijrochi nomi yuboriladi.
@@ -122,7 +119,7 @@ Snow run, Fish catch, 2048, Blocks, Minesweeper, Typing va Darts, yoki uch xil n
 - **Yengil:** yopiq turganda bitta protsessor yadrosining 1% ga yaqini va 40 MB xotira (2018-yilgi MacBook Pro'da o'lchangan).
 - **Reduce Motion** yoqilgan bo'lsa, qor va qoplon bolasi qimirlamaydi.
 - **Buyruqlar:** `~/Applications/Kertik.app/Contents/MacOS/Kertik --status` raqamlar va qo'shiqni JSON ko'rinishida beradi, `--player previous|toggle|next` musiqani boshqaradi.
-- **Ruxsatlar:** Mirror birinchi ochilganda kamera, dastur ovozi birinchi o'zgartirilganda tizim ovozi uchun ruxsat so'raladi. Yangilanishdan keyin macOS qayta so'rashi mumkin.
+- **Ruxsatlar:** kerak emas. Kertik kamera, mikrofon, ekranni yozib olish yoki Accessibility uchun ruxsat so'ramaydi.
 - **Yopiq macOS chaqiruvlari:** pleyer va Touch Bar uchun macOS'da ochiq yo'l yo'q. Keyingi macOS bu ikkisini buzishi mumkin.
 - **Bitta Intel Mac'da** (macOS 15, haqiqiy notch yo'q) sinalgan. Apple silicon va haqiqiy notch uchun ham yozilgan, lekin ularda sinamaganman. Biror narsa noto'g'ri bo'lsa, [yozing](https://github.com/green-thunder/kertik/issues).
 

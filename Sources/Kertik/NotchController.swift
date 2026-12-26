@@ -282,7 +282,6 @@ import SwiftUI
         guard isOpen else { return }
         if model.tab == .home { Task { await model.weather.refresh() } }
         if model.tab == .tools, model.tools.open == .currency { Task { await model.currency.refresh() } }
-        if model.tab == .tools, model.tools.open == nil { Task { await model.mixer.refreshMain() } }
     }
 
     private func closeIfLeft() {

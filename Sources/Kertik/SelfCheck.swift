@@ -1,5 +1,4 @@
 import AppKit
-import CoreAudio
 
 /// `Kertik --self-check`: build.sh runs it on every build, because XCTest needs the full Xcode.
 @MainActor func selfCheck() {
@@ -154,13 +153,23 @@ import CoreAudio
     precondition(WorldStore.distance(from: zone(0), to: TimeZone(secondsFromGMT: 19800)!, at: epoch) == "+5h 30m" && WorldStore.distance(from: zone(3), to: zone(3), at: epoch) == "Same time")
     precondition([0, 5, -3].map { WorldStore.quarter(zone($0), at: evening + 1800) } == [82, 6, 70] && WorldStore.quarter(zone(-5), at: epoch) == 76, "also before 1970 there")
     precondition([31, 32, 87, 88].map(WorldStore.isAwake) == [false, true, true, false] && SkyColors.quarters.count == 96 && SkyColors.quarters[0] == .night)
-    precondition(Utility.allCases.allSatisfy { $0.art.count == 14 && $0.art.allSatisfy { $0.count == 14 } }, "ragged pictures")
+    let drawn: [[String]] = Utility.allCases.map(\.art) + Activity.allCases.map(\.art)
+    precondition(drawn.allSatisfy { art in art.count == 14 && art.allSatisfy { $0.count == 14 } }, "ragged pictures")
     precondition(ColorFormat.allCases.map { $0.text("FF8000") } == ["#FF8000", "rgb(255, 128, 0)", "hsl(30, 100%, 50%)"] && ColorFormat.hsl.text("808080") == "hsl(0, 0%, 50%)" && ColorFormat.hsl.text("FF0001") == "hsl(0, 100%, 50%)")
     let countdown = CountdownStore(defaults: defaults), noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
     precondition(CountdownStore.days(to: noon.addingTimeInterval(86400), from: noon.addingTimeInterval(11 * 3600)) == 1 && CountdownStore.days(to: noon.addingTimeInterval(-3 * 86400), from: noon) == -3)
     countdown.add("Trip", noon); countdown.add(" ", noon)
     precondition(countdown.events.map(\.name) == ["Trip", "New Year"] && CountdownStore(defaults: defaults).events == countdown.events, "the soonest first, the nameless not at all")
     precondition(countdown.next(after: noon)!.days == 0 && countdown.next(after: noon.addingTimeInterval(86400))!.event.name == "New Year", "what is over is not next")
+
+    var weeks = Calendar(identifier: .gregorian)
+    let newYear = weeks.date(from: DateComponents(year: 2027, month: 1, day: 20))!, leap = weeks.date(from: DateComponents(year: 2028, month: 2, day: 29))!
+    weeks.firstWeekday = 1
+    precondition(MonthGrid(newYear, weeks).blanks == 5 && MonthGrid(newYear, weeks).count == 31 && MonthGrid(leap, weeks).count == 29)
+    weeks.firstWeekday = 2
+    precondition(MonthGrid(newYear, weeks).blanks == 4 && MonthGrid(leap, weeks).blanks == 1, "weeks that start on Monday")
+    let found = [(0, 3), (0, 4), (4, 6), (5, 0), (1, 7)].map { MonthGrid(newYear, weeks).day(row: $0.0, column: $0.1, weeks).map { weeks.component(.day, from: $0) } }
+    precondition(found == [nil, 1, 31, nil, nil], "\(found)")
 
     let screenTime = ScreenTimeStore(defaults: defaults)
     screenTime.count("a", at: noon.addingTimeInterval(-9 * 86400))
@@ -229,19 +238,6 @@ import CoreAudio
     precondition(darts.score == 50 && darts.thrown.count == 1, "stopped in the middle and in the green: \(darts.thrown)")
     for _ in 0..<12 { darts.stop(at: darts.since) }
     precondition(darts.isOver && darts.score == 50, "the corners are off the board")
-
-    if #available(macOS 14.2, *) {
-        // Two channels in, and out to a device that keeps its channels apart, and to one with a third.
-        let into = AudioBufferList.allocate(maximumBuffers: 1), apart = AudioBufferList.allocate(maximumBuffers: 2), wide = AudioBufferList.allocate(maximumBuffers: 1)
-        defer { for list in [into, apart, wide] { free(list.unsafeMutablePointer) } }
-        var sound: [Float] = [1, -1, 0.5, -0.5], left = [Float](repeating: 9, count: 2), right = left, three = [Float](repeating: 9, count: 6)
-        sound.withUnsafeMutableBytes { sound in left.withUnsafeMutableBytes { left in right.withUnsafeMutableBytes { right in three.withUnsafeMutableBytes { three in
-            func buffer(_ bytes: UnsafeMutableRawBufferPointer, _ channels: UInt32) -> AudioBuffer { AudioBuffer(mNumberChannels: channels, mDataByteSize: UInt32(bytes.count), mData: bytes.baseAddress) }
-            (into[0], apart[0], apart[1], wide[0]) = (buffer(sound, 2), buffer(left, 1), buffer(right, 1), buffer(three, 3))
-            for out in [apart, wide] { precondition(AppTap.pass(into, to: out, gain: 0.5)) }
-        } } } }
-        precondition(left == [0.5, 0.25] && right == [-0.5, -0.25] && three == [0.5, -0.5, 0, 0.25, -0.25, 0], "\(left) \(right) \(three)")
-    }
 
     let stats = SystemStats()
     stats.update(); usleep(50_000); stats.update()

@@ -27,7 +27,7 @@ struct BreakView: View {
                     CubCare(cub: model.cub).frame(width: 206)
                     LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: 4), spacing: 8) {
                         ForEach(Activity.allCases, id: \.self) { activity in
-                            Tile(title: activity.rawValue, icon: icon(activity), detail: detail(activity), height: 77) { model.activity = activity }
+                            Tile(title: activity.rawValue, picture: activity.picture, height: 77) { model.activity = activity } detail: { Text(detail(activity)) }
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -49,18 +49,6 @@ struct BreakView: View {
         model.holdsOpen = false
     }
 
-    private func icon(_ activity: Activity) -> String {
-        switch activity {
-        case .run: "hare"
-        case .fish: "fish"
-        case .merge: "square.grid.2x2"
-        case .blocks: "square.stack.3d.up"
-        case .mines: "flag"
-        case .typing: "keyboard"
-        case .darts: "target"
-        case .breathe: "wind"
-        }
-    }
     private func detail(_ activity: Activity) -> String {
         let best = switch activity {
         case .run: bestRun
