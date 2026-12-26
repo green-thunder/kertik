@@ -21,9 +21,13 @@ import WebKit
             let mayPress = pressed.map { Date().timeIntervalSince($0) > 5 } ?? true
             let answer = try? await web.evaluateJavaScript("""
                 (() => {
-                    if (navigator.mediaSession.playbackState === 'playing') return 'playing';
-                    if (document.querySelector('[data-testid="login-button"]')) return 'sign in';
                     const button = document.querySelector('[data-testid="control-button-playpause"]');
+                    if (navigator.mediaSession.playbackState === 'playing') {
+                        // It played all along, behind another player. macOS shows the one that started last.
+                        if (\(pressed == nil) && button) { button.click(); setTimeout(() => button.click(), 300); }
+                        return 'playing';
+                    }
+                    if (document.querySelector('[data-testid="login-button"]')) return 'sign in';
                     if (!\(mayPress) || !button || button.disabled) return 'wait';
                     button.click();
                     return 'pressed';

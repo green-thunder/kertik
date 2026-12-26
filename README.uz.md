@@ -55,7 +55,7 @@ Bu bo'limga [ccs](https://github.com/green-thunder/claude-code-account-switcher)
 
 <img src="docs/music.png" alt="Musiqa bo'limi: muqova, qo'shiq nomi, vaqt chizig'i, aralashtirish, takrorlash va yoqtirish tugmalari, Mac ovozi">
 
-Mac nima chalayotgan bo'lsa, o'sha: dasturda ham, brauzerda ham. Aralashtirish, takrorlash va yoqtirish tugmalari pleyerda bor bo'lsa chiqadi. Tugmalar yopiq notchda ham turadi, <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd> bilan <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> esa istalgan dasturdan oldingi qo'shiqqa o'tkazadi, to'xtatadi va keyingisiga o'tkazadi. Spotify dasturi yo'qmi? Kertik'ning Spotify oynasida hisobingizga bir marta kirasiz. Keyin notchdagi <b>Play Spotify</b> oxirgi qo'shiqni oyna ham, brauzer ham ochmasdan davom ettiradi.
+Mac nima chalayotgan bo'lsa, o'sha: dasturda ham, brauzerda ham. Aralashtirish, takrorlash va yoqtirish tugmalari pleyerda bor bo'lsa chiqadi. Tugmalar yopiq notchda ham turadi, <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd> bilan <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> esa istalgan dasturdan oldingi qo'shiqqa o'tkazadi, to'xtatadi va keyingisiga o'tkazadi. Spotify dasturi yo'qmi? Kertik'ning Spotify oynasida hisobingizga bir marta kirasiz. Keyin notchdagi <b>Play Spotify</b> oxirgi qo'shiqni oyna ham, brauzer ham ochmasdan davom ettiradi. Notchda video yoki boshqa pleyer turganda ham shu tugma bor: avval uni to'xtatadi.
 
 ### To'qqizta kichik vosita
 

@@ -30,7 +30,7 @@ struct Track: Decodable, Equatable {
 
 /// What the Mac is playing, in any app or browser tab, and the controls for it.
 @MainActor final class NowPlaying: ObservableObject {
-    enum Command: Int { case toggle = 2, next = 4, previous = 5 }
+    enum Command: Int { case pause = 1, toggle = 2, next = 4, previous = 5 }
     enum Option: Int { case like = 21, loop = 25, shuffle = 26 }
 
     @Published private(set) var track: Track?
@@ -156,24 +156,34 @@ struct Track: Decodable, Equatable {
 
     static let hasSpotifyApp = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "spotify:")!) != nil
 
+    /// Another player has the notch, perhaps only a video paused an hour ago.
+    var isElsewhere: Bool { track.map { ![Bundle.main.bundleIdentifier, "com.spotify.client"].contains($0.app) } ?? false }
+
     /// Plays the last song without a window, which opens only if the user has to sign in or pick something.
     func startSpotify() {
         guard !isStarting else { return }
         isStarting = true
         Task {
-            if await !SpotifyWindow.shared.play(until: { self.track?.isPlaying == true }) { SpotifyWindow.shared.show() }
+            if isElsewhere, track?.isPlaying == true {
+                send(.pause)
+                // The command goes to whatever plays when it arrives, which must not be Spotify yet.
+                for _ in 0..<10 where track?.isPlaying == true { try? await Task.sleep(for: .seconds(0.1)) }
+            }
+            if await !SpotifyWindow.shared.play(until: { self.track?.isPlaying == true && !self.isElsewhere }) { SpotifyWindow.shared.show() }
             isStarting = false
         }
+    }
+
+    func openSpotify() {
+        if Self.hasSpotifyApp { NSWorkspace.shared.open(URL(string: "spotify:")!) } else { SpotifyWindow.shared.show() }
     }
 
     /// Brings the player to the front, or opens Spotify when nothing is playing.
     func openPlayer() {
         if let app = track?.app, app != Bundle.main.bundleIdentifier, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) {
             NSWorkspace.shared.openApplication(at: url, configuration: .init())
-        } else if Self.hasSpotifyApp {
-            NSWorkspace.shared.open(URL(string: "spotify:")!)
         } else {
-            SpotifyWindow.shared.show()
+            openSpotify()
         }
     }
 

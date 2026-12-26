@@ -61,7 +61,7 @@ This tab needs [ccs](https://github.com/green-thunder/claude-code-account-switch
 
 <img src="docs/music.png" alt="The Music tab: the cover, the song, a seek bar, the player's buttons with shuffle, repeat and like, and the Mac's volume">
 
-Whatever the Mac plays, in an app or a browser tab. Shuffle, repeat and like show up when the player has them. The buttons stay in the closed notch, and <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd> with <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> goes back, pauses and skips from any app. No Spotify app? Sign in once in Kertik's own Spotify window. After that <b>Play Spotify</b> in the notch goes on with your last song, with no window and no browser open.
+Whatever the Mac plays, in an app or a browser tab. Shuffle, repeat and like show up when the player has them. The buttons stay in the closed notch, and <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd> with <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> goes back, pauses and skips from any app. No Spotify app? Sign in once in Kertik's own Spotify window. After that <b>Play Spotify</b> in the notch goes on with your last song, with no window and no browser open. It is also there while a video or another player has the notch, and pauses that one first.
 
 ### Nine small tools
 

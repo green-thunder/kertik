@@ -439,16 +439,17 @@ private struct MiniPlayer: View {
     }
 }
 
-/// For when nothing is playing. Without the Spotify app Kertik plays it itself.
+/// For when nothing is playing, or something else is. Without the Spotify app Kertik plays it itself.
 private struct StartButton: View {
     @ObservedObject var player: NowPlaying
+    var prominent = true
 
     var body: some View {
         if NowPlaying.hasSpotifyApp {
-            Button("Open Spotify") { player.openPlayer() }.buttonStyle(PillButton(prominent: true))
+            Button("Open Spotify") { player.openSpotify() }.buttonStyle(PillButton(prominent: prominent))
         } else {
             Button { player.startSpotify() } label: { Label(player.isStarting ? "Starting…" : "Play Spotify", systemImage: "play.fill") }
-                .buttonStyle(PillButton(prominent: true)).disabled(player.isStarting)
+                .buttonStyle(PillButton(prominent: prominent)).disabled(player.isStarting)
                 .help("Goes on with your last song, without a window")
         }
     }
@@ -529,8 +530,14 @@ private struct MusicView: View {
                         Spacer(minLength: 0)
                         MacVolume(volume: model.volume).frame(width: 130)
                     }
-                    Text(track.artist ?? "").fontWeight(.medium).foregroundStyle(.white.opacity(0.85))
-                    Text(track.album ?? "").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(track.artist ?? "").fontWeight(.medium).foregroundStyle(.white.opacity(0.85))
+                            Text(track.album ?? "").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+                        }
+                        Spacer(minLength: 0)
+                        if player.isElsewhere { StartButton(player: player, prominent: false).fixedSize().padding(.top, 4) }
+                    }
                     Spacer(minLength: 0)
                     if let duration = track.duration, duration > 0 {
                         TimelineView(.periodic(from: .now, by: 1)) { context in
