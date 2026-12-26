@@ -17,7 +17,8 @@ import SwiftUI
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        city = defaults.data(forKey: "city").flatMap { try? JSONDecoder().decode(City.self, from: $0) }
+        let kept = { (key: String) in defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(City.self, from: $0) } }
+        city = kept("city") ?? kept("usualCity").flatMap { $0.timezone == TimeZone.current.identifier ? $0 : nil }
     }
 
     func refresh() async {
@@ -26,7 +27,10 @@ import SwiftUI
         guard age > 20 * 60, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
-        if city == nil { city = await Self.find(Self.cityOfTimeZone(TimeZone.current.identifier), in: TimeZone.current.identifier) }
+        if city == nil {
+            city = await Self.find(Self.cityOfTimeZone(TimeZone.current.identifier), in: TimeZone.current.identifier)
+            defaults.set(city.flatMap { try? JSONEncoder().encode($0) }, forKey: "usualCity") // The prayers need it also without internet.
+        }
         guard let asked = city else { return }
         let new = await fetch(Forecast.self, "https://api.open-meteo.com/v1/forecast", [
             "latitude": "\(asked.latitude)", "longitude": "\(asked.longitude)", "timezone": "auto", "forecast_days": "1",
@@ -77,9 +81,6 @@ import SwiftUI
 
 struct WeatherView: View {
     @ObservedObject var weather: WeatherStore
-    @State private var draft = ""
-    @State private var notFound = false
-    @FocusState private var typing: Bool
 
     var body: some View {
         let forecast = weather.forecast, look = forecast.map { WeatherStore.look($0.current.weather_code, isDay: $0.current.is_day == 1) }
@@ -94,22 +95,34 @@ struct WeatherView: View {
                         Text("\(WeatherStore.degrees(low, in: weather.city)) to \(WeatherStore.degrees(high, in: weather.city))").font(.system(size: 11, weight: .medium))
                     }
                 }
-                TextField(notFound ? "Not found" : "Your city", text: $draft)
-                    .textFieldStyle(.plain).font(.system(size: 12, weight: .medium))
-                    .focused($typing)
-                    .onSubmit {
-                        let name = draft
-                        Task {
-                            notFound = await !weather.choose(name)
-                            draft = notFound ? "" : weather.city?.name ?? ""
-                        }
-                    }
+                CityField(weather: weather).font(.system(size: 12, weight: .medium))
             }
         }
         .shadow(color: .black.opacity(0.8), radius: 2.5) // The mountains behind it are light.
         .help("\(look.map { $0.words + ". " } ?? "")Type another city to change it. Weather by Open-Meteo.com")
-        .onAppear { draft = weather.city?.name ?? "" }
-        .onChange(of: weather.city) { draft = weather.city?.name ?? "" }
-        .onChange(of: typing) { if !typing, !notFound { draft = weather.city?.name ?? "" } }
+    }
+}
+
+/// The city, to read and to type another.
+struct CityField: View {
+    @ObservedObject var weather: WeatherStore
+    @State private var draft = ""
+    @State private var notFound = false
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        TextField(notFound ? "Not found" : "Your city", text: $draft)
+            .textFieldStyle(.plain)
+            .focused($typing)
+            .onSubmit {
+                let name = draft
+                Task {
+                    notFound = await !weather.choose(name)
+                    draft = notFound ? "" : weather.city?.name ?? ""
+                }
+            }
+            .onAppear { draft = weather.city?.name ?? "" }
+            .onChange(of: weather.city) { draft = weather.city?.name ?? "" }
+            .onChange(of: typing) { if !typing, !notFound { draft = weather.city?.name ?? "" } }
     }
 }

@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Mac kertigidagi kichkina qorli vodiy.</b><br>
-  Claude limitlari, musiqa, fayllar, sakkizta kichik vosita va yettita o'yin bir qarashda. Mac'ingizda notch yo'qmi? Kertik o'zi chizib beradi.
+  Claude limitlari, musiqa, fayllar, to'qqizta kichik vosita va yettita o'yin bir qarashda. Mac'ingizda notch yo'qmi? Kertik o'zi chizib beradi.
 </p>
 
 <p align="center">
@@ -19,7 +19,7 @@
 
 ---
 
-<img src="docs/closed.png" alt="Yopiq notch: qoplon bolasi, Claude'ning 5 soatlik va haftalik limiti, protsessor, xotira va diskdagi bo'sh joy">
+<img src="docs/closed.png" alt="Yopiq notch: qoplon bolasi, keyingi namozgacha qolgan vaqt, Claude'ning 5 soatlik va haftalik limiti, protsessor, xotira va diskdagi bo'sh joy">
 
 Yopiq turganda menyu qatorining o'rtasida eng kerakli raqamlarni ko'rsatadi. Ustiga borsangiz ochiladi, ketsangiz yopiladi. Qoplon bolasi yuradi, musiqaga raqsga tushadi, Claude limiti tugaganda esa uxlab qoladi.
 
@@ -57,16 +57,19 @@ Bu bo'limga [ccs](https://github.com/green-thunder/claude-code-account-switcher)
 
 Mac nima chalayotgan bo'lsa, o'sha: dasturda ham, brauzerda ham. Aralashtirish, takrorlash va yoqtirish tugmalari pleyerda bor bo'lsa chiqadi. Tugmalar yopiq notchda ham turadi, <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd> bilan <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> esa istalgan dasturdan oldingi qo'shiqqa o'tkazadi, to'xtatadi va keyingisiga o'tkazadi. Spotify dasturi yo'qmi? Kertik'ning Spotify oynasida hisobingizga bir marta kirasiz. Keyin notchdagi <b>Play Spotify</b> oxirgi qo'shiqni oyna ham, brauzer ham ochmasdan davom ettiradi.
 
-### Sakkizta kichik vosita
+### To'qqizta kichik vosita
 
-<img src="docs/tools.png" alt="Vositalar bo'limi: valyuta, jahon vaqti, kalkulyator, rang, sanoq, telesuflyor, kompyuter holati va ekran vaqti">
+<img src="docs/tools.png" alt="Vositalar bo'limi: namoz vaqtlari, valyuta, jahon vaqti, kalkulyator, rang, sanoq, telesuflyor, kompyuter holati va ekran vaqti">
 
-Har bir katakning o'zida ma'lumot bor: bugungi dollar kursi, qolgan kunlar, ekran vaqti. Bittasini ochsangiz, qolganlari tepadagi qatorda bir bosishda turadi.
+Har bir katakning o'zida ma'lumot bor: keyingi namozgacha qolgan vaqt, bugungi dollar kursi, qolgan kunlar. Bittasini ochsangiz, qolganlari tepadagi qatorda bir bosishda turadi.
+
+<img src="docs/prayer.png" alt="Namoz vaqtlari: quyosh yo'li ostidagi masjid, pastda olti vaqt va keyingi namozgacha qolgan vaqt">
 
 | World clock | Countdown |
 |---|---|
 | <img src="docs/world.png" alt="Oltita shahar, har biri o'z osmoni ostida, pastda kun chizg'ichi va ustida yurayotgan qoplon bolasi"> | <img src="docs/countdown.png" alt="Yangi yilgacha qolgan kunlar, bayroqcha tomon yurayotgan qoplon bolasi va yana uchta kutilayotgan kun"> |
 
+- **Prayer times:** keyingi namozgacha qancha qolgani, shu yerda ham, yopiq notchda ham. Shaharni, o'nta hisoblash usulidan birini va Asr qanday hisoblanishini tanlaysiz. Osmon o'sha joydagi haqiqiy quyoshga ergashadi.
 - **Currency:** yettitagacha valyuta yonma-yon, O'zbekiston Markaziy banki kursi bo'yicha.
 - **World clock:** har bir shahar o'z osmoni ostida. Kunni surib, hamma uyg'oq bo'ladigan soatni topasiz.
 - **Calculator:** ifodani to'liq yozasiz, oxirgi hisoblar saqlanib turadi.
@@ -99,7 +102,7 @@ Snow run, Fish catch, 2048, Blocks, Minesweeper, Typing va Darts, yoki uch xil n
 - **Home:** piksel soat, ob-havo, qo'shiq va uchta ishlar ro'yxati.
 - **Shelf:** faylni notchga tashlab qo'ying, keyin sudrab oling, ulashing yoki AirDrop orqali yuboring.
 - **Clipboard:** oxirgi 50 ta nusxalangan matn, qidiruvi bilan. Har kuni kerak bo'ladiganini qadab qo'ying.
-- **Timer:** taymer, pomodoro va sekundomer. Vaqt tugaguncha qoplon bolasi yuguradi.
+- **Timer:** taymer, fokus va tanaffus vaqti o'zingizga moslanadigan pomodoro va sekundomer. Vaqt tugaguncha qoplon bolasi yuguradi.
 - **O'zingizga moslang:** bo'limlar tepada, pastda yoki chapda, istagan tartibda va faqat keraklilari.
 - **Vaqtga qarab o'zgaradigan vodiy:** tong, kun, shom va tun soatingizga ergashadi.
 - **O'rdak:** har bir tugma bosilganda g'aqillashi mumkin. Karnay tugmasidan pasaytirasiz yoki o'chirasiz.
@@ -113,6 +116,7 @@ Snow run, Fish catch, 2048, Blocks, Minesweeper, Typing va Darts, yoki uch xil n
 - Claude hisoblari `ccs` bilan Keychain'da turadi, Kertik ularga tegmaydi.
 - Pleyer muqova bermasa, Kertik uni Apple'ning iTunes qidiruvidan so'raydi. Faqat qo'shiq va ijrochi nomi yuboriladi.
 - Ob-havo Open-Meteo'dan olinadi, unga siz tanlagan shahar nomi va joylashuvi ketadi (boshida bu vaqt mintaqangiz nomidagi shahar). Kurslar cbu.uz'dan olinadi, unga hech narsa ketmaydi. Ikkisi ham faqat siz qarab turganda so'raladi.
+- Namoz vaqtlari shu Mac'ning o'zida hisoblanadi, shahar ob-havoniki bilan bitta.
 
 <h2 id="bilib-qoying">Bilib qo'ying</h2>
 

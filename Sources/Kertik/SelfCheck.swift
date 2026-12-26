@@ -27,7 +27,7 @@ import AppKit
     clipboard.clear()
     precondition(clipboard.items.map(\.text) == ["item 56"] && ClipboardStore(pasteboard: pasteboard, defaults: defaults).items.map(\.text) == ["item 56"], "and outlives the rest")
 
-    let timer = TimerStore(), start = Date()
+    let timer = TimerStore(defaults: defaults), start = Date()
     var rang = 0
     timer.onFinish = { rang += 1 }
     timer.minutes = 5
@@ -60,6 +60,10 @@ import AppKit
         }
         precondition(!timer.isActive, "the next focus waits for the user")
     }
+    (timer.focus, timer.rest, timer.longRest) = (50, 10, 30)
+    let kept = TimerStore(defaults: defaults)
+    kept.mode = .pomodoro
+    precondition(timer.total == 3000 && kept.total == 3000 && kept.rest == 10 && kept.longRest == 30, "the user's own lengths, also after a restart")
     precondition(lengths == [25, 5, 25, 5, 25, 5, 25, 15] && rang == 9 && timer.round == 1, "\(lengths) \(rang)")
     precondition(clockText(1500) == "25:00" && clockText(0.2) == "0:01" && clockText(3661) == "1:01:01")
     precondition(clockText(1e300) == "99:59:59" && clockText(.infinity) == "99:59:59" && clockText(-5) == "0:00", "no length a page claims can end the app")
@@ -148,6 +152,20 @@ import AppKit
     precondition(sums[0...8].elementsEqual([14, 20, 220, 180, 0.5, 20, -4, 0.5, 500]) && sums[9...13].allSatisfy { $0 == nil }, "\(sums)")
     precondition(["7", "*", "/", "-", "\r", "\u{3}", "\u{1B}", "a", "", "12"].map(Calculation.key) == ["7", "×", "÷", "−", "=", "=", "C", nil, nil, nil])
     precondition(Calculation.format(sums[15]!) == "0.3" && Calculation.format(1234567.5) == "1,234,567.5" && Calculation.value(String(repeating: "(", count: 5000)) == nil)
+
+    // From the tables of islom.uz for Tashkent.
+    let official: [(Double, String)] = [(1_769_904_000, "6:13 7:35 12:37 15:57 17:42 19:00"), (1_780_272_000, "3:10 4:52 12:21 17:33 19:53 21:32"), (1_790_812_800, "5:01 6:20 12:13 16:19 18:08 19:23")]
+    for (day, times) in official {
+        let midnight = Date(timeIntervalSince1970: day), ours = PrayerMethod.all[0].times(midnight, latitude: 41.2995, longitude: 69.2401, isHanafi: true)!
+        for (our, their) in zip(ours, times.split(separator: " ")) {
+            let parts: [Double] = their.split(separator: ":").compactMap { Double($0) }
+            let seconds: Double = (parts[0] - 5) * 3600 + parts[1] * 60
+            precondition(abs(our.timeIntervalSince(midnight) - seconds) <= 60, "\(times), but \(ours)")
+        }
+    }
+    let june = Date(timeIntervalSince1970: 1_781_913_600), league = PrayerMethod.all[1], london = league.times(june, latitude: 51.5, longitude: -0.13, isHanafi: false)!
+    precondition(zip(london, london.dropFirst()).allSatisfy { $0 < $1 } && league.times(june, latitude: 69.6, longitude: 18.9, isHanafi: false) == nil, "light nights have a Fajr and an Isha too, the midnight sun has neither")
+    precondition(PrayerStore.left(june + 5041, from: june) == "1:25" && PrayerStore.left(june, from: june) == "0:00")
 
     let zone = { TimeZone(secondsFromGMT: $0 * 3600)! }, evening = Date(timeIntervalSince1970: 20 * 3600)
     precondition(WorldStore.distance(from: zone(0), to: zone(5), at: evening) == "+5h, Fri" && WorldStore.distance(from: zone(5), to: zone(-3), at: evening) == "−8h, Thu")

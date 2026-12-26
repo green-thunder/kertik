@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A tiny snowy valley in your Mac's notch.</b><br>
-  Claude limits, music, files, eight small tools and seven games, one hover away. No notch on your Mac? Kertik draws one.
+  Claude limits, music, files, nine small tools and seven games, one hover away. No notch on your Mac? Kertik draws one.
 </p>
 
 <p align="center">
@@ -25,7 +25,7 @@
 
 ---
 
-<img src="docs/closed.png" alt="The closed notch: the cub, Claude's 5-hour and weekly limits, processor, memory and free disk space">
+<img src="docs/closed.png" alt="The closed notch: the cub, the time left to the next prayer, Claude's 5-hour and weekly limits, processor, memory and free disk space">
 
 Closed, it sits in the middle of the menu bar with the numbers you keep checking. Hover and it opens. Leave and it closes. The cub does the rest: it walks, dances to your music, and falls asleep when your Claude limit runs out.
 
@@ -63,16 +63,19 @@ This tab needs [ccs](https://github.com/green-thunder/claude-code-account-switch
 
 Whatever the Mac plays, in an app or a browser tab. Shuffle, repeat and like show up when the player has them. The buttons stay in the closed notch, and <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd> with <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> goes back, pauses and skips from any app. No Spotify app? Sign in once in Kertik's own Spotify window. After that <b>Play Spotify</b> in the notch goes on with your last song, with no window and no browser open.
 
-### Eight small tools
+### Nine small tools
 
-<img src="docs/tools.png" alt="The Tools tab: eight tiles with pixel pictures, for Currency, World clock, Calculator, Color, Countdown, Teleprompter, Stats and Screen time">
+<img src="docs/tools.png" alt="The Tools tab: nine tiles with pixel pictures, for Prayer times, Currency, World clock, Calculator, Color, Countdown, Teleprompter, Stats and Screen time">
 
-Each tile already tells you something: today's dollar, the days left, your screen time. Open one, and the others stay a click away in the strip above it.
+Each tile already tells you something: the time to the next prayer, today's dollar, the days left. Open one, and the others stay a click away in the strip above it.
+
+<img src="docs/prayer.png" alt="Prayer times: a mosque under the sun's path through the day, six times below it, and the time left to the next prayer">
 
 | World clock | Countdown |
 |---|---|
 | <img src="docs/world.png" alt="Six cities, each under its own sky, and a ruler of the day with the cub walking on it"> | <img src="docs/countdown.png" alt="Days left until New Year, with the cub on its way to a flag, and three more days to wait for"> |
 
+- **Prayer times:** how long until the next prayer, here and in the closed notch. Choose the city, one of ten calculation methods and how Asr is counted. The sky follows the real sun of that place.
 - **Currency:** up to seven currencies side by side, at the day's rates of the Central Bank of Uzbekistan.
 - **World clock:** every city under its own sky. Pull the day along to find an hour when everyone is awake.
 - **Calculator:** type a whole sum, keep the last ones.
@@ -105,7 +108,7 @@ Snow run, Fish catch, 2048, Blocks, Minesweeper, Typing and Darts, or a minute o
 - **Home:** a pixel clock, the weather, the song and three to-do lists.
 - **Shelf:** drop files on the notch, then drag them out, share them or send them by AirDrop.
 - **Clipboard:** the last 50 texts you copied, with search. Pin the ones you use every day.
-- **Timer:** a countdown, a pomodoro and a stopwatch. The cub runs until time is up.
+- **Timer:** a countdown, a pomodoro with focus and breaks as long as you like, and a stopwatch. The cub runs until time is up.
 - **Yours to arrange:** tabs at the top, at the bottom or on the left, in any order, and only the ones you want.
 - **A valley that keeps time:** dawn, day, dusk and night follow your clock.
 - **A duck:** every key you press can quack. Turn it down, or off, with the speaker button.
@@ -119,6 +122,7 @@ Snow run, Fish catch, 2048, Blocks, Minesweeper, Typing and Darts, or a minute o
 - Claude logins stay with `ccs` in the Keychain. Kertik never touches them.
 - When a player gives no cover, Kertik asks Apple's iTunes search for one. That sends the song's and artist's names, nothing else.
 - The weather comes from Open-Meteo, which gets the name and place of the city you chose (at first the one your time zone is named after). The rates come from cbu.uz, which gets nothing. Both are asked only while you look at them.
+- Prayer times are worked out on this Mac, for the same city as the weather.
 
 ## Good to know
 

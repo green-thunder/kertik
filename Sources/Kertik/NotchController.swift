@@ -61,7 +61,7 @@ import SwiftUI
 
         model.timer.objectWillChange.prepend(()).receive(on: DispatchQueue.main)
             .map { [timer = model.timer] in timer.isActive ? timer.text : nil }.removeDuplicates()
-            .combineLatest(model.nowPlaying.$showsControls.removeDuplicates())
+            .combineLatest(model.nowPlaying.$showsControls.removeDuplicates(), model.prayers.$isInNotch, model.prayers.$city.map { $0 != nil }.removeDuplicates())
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateItem() }
             .store(in: &cancellables)
@@ -280,7 +280,7 @@ import SwiftUI
     /// These ask the internet, so only while the user looks at them.
     private func refreshTab() {
         guard isOpen else { return }
-        if model.tab == .home { Task { await model.weather.refresh() } }
+        if model.tab == .home || model.tab == .tools && model.tools.open == .prayer { Task { await model.weather.refresh() } }
         if model.tab == .tools, model.tools.open == .currency { Task { await model.currency.refresh() } }
     }
 

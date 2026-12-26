@@ -2,7 +2,7 @@ import SwiftUI
 
 /// What the Tools tab offers.
 enum Utility: String, CaseIterable {
-    case currency = "Currency", world = "World clock", calculator = "Calculator", color = "Color", countdown = "Countdown"
+    case prayer = "Prayer times", currency = "Currency", world = "World clock", calculator = "Calculator", color = "Color", countdown = "Countdown"
     case prompter = "Teleprompter", stats = "Stats", screenTime = "Screen time"
 }
 
@@ -24,8 +24,11 @@ struct ToolsView: View {
                 Pages(model: model, page: .tool(open))
             }
         } else {
-            LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: 4), spacing: 8) {
-                ForEach(Utility.allCases, id: \.self) { tool in ToolTile(model: model, tool: tool) }
+            // The first is as wide as two.
+            Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+                ForEach([Utility.allCases.prefix(4), Utility.allCases.dropFirst(4)], id: \.first) { row in
+                    GridRow { ForEach(row, id: \.self) { tool in ToolTile(model: model, tool: tool).gridCellColumns(tool == .prayer ? 2 : 1) } }
+                }
             }
         }
     }
@@ -37,6 +40,7 @@ struct ToolView: View {
 
     var body: some View {
         switch tool {
+        case .prayer: PrayerView(model: model, prayers: model.prayers)
         case .currency: CurrencyView(currency: model.currency)
         case .world: WorldView(world: model.world)
         case .calculator: CalculatorView(model: model)
@@ -50,7 +54,7 @@ struct ToolView: View {
 }
 
 /// For what costs power or takes the keyboard: nothing of it goes on unseen.
-private struct WhileSeen<Content: View>: View {
+struct WhileSeen<Content: View>: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var tools: OpenTool
     let tool: Utility
@@ -106,10 +110,16 @@ private struct ToolTile: View {
 
     var body: some View {
         Tile(title: tool.rawValue, picture: tool.picture, height: 86) { model.tools.open = tool } detail: { detail }
+            .overlay(alignment: .trailing) { if tool == .prayer { PrayerVignette(prayers: model.prayers) } }
     }
 
     @ViewBuilder private var detail: some View {
         switch tool {
+        case .prayer: TimelineView(.everyMinute) { context in
+            Live(model.prayers) { prayers in
+                prayers.next(after: context.date).map { "\($0.prayer.name(in: prayers.city?.country_code)) in \(PrayerStore.left($0.time, from: context.date))" } ?? "In your city"
+            }
+        }
         case .currency: Live(model.currency) { rates in
             let (from, to) = (rates.shown[0], rates.shown[1])
             return rates.convert(1, from, to).map { "\(from) \(CurrencyStore.format($0))" } ?? "Today's rates"

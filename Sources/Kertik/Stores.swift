@@ -78,6 +78,7 @@ enum TabPlace: String, CaseIterable { case top = "Top", bottom = "Bottom", left 
     let clipboard = ClipboardStore()
     let timer = TimerStore()
     let weather = WeatherStore()
+    private(set) lazy var prayers = PrayerStore(weather)
     let currency = CurrencyStore()
     let world = WorldStore()
     let countdown = CountdownStore()
@@ -216,6 +217,10 @@ struct Todo: Codable, Identifiable, Equatable {
 
     @Published var mode = Mode.timer { didSet { (round, isBreak) = (1, false) } }
     @Published var minutes = 25
+    /// The pomodoro's, in minutes.
+    @Published var focus: Int { didSet { defaults.set(focus, forKey: "focusMinutes") } }
+    @Published var rest: Int { didSet { defaults.set(rest, forKey: "breakMinutes") } }
+    @Published var longRest: Int { didSet { defaults.set(longRest, forKey: "longBreakMinutes") } }
     /// Seconds left, or passed for the stopwatch.
     @Published private(set) var seconds: TimeInterval = 0
     /// Running or paused.
@@ -230,9 +235,16 @@ struct Todo: Codable, Identifiable, Equatable {
 
     private var ticker: Timer?
     private var activity: NSObjectProtocol?
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let kept = { (key: String, usual: Int) in min(max(defaults.object(forKey: key) as? Int ?? usual, 1), 120) }
+        (focus, rest, longRest) = (kept("focusMinutes", 25), kept("breakMinutes", 5), kept("longBreakMinutes", 15))
+    }
 
     /// All of the time there is, in seconds.
-    var total: TimeInterval { 60 * Double(mode == .timer ? minutes : !isBreak ? 25 : round == Self.rounds ? 15 : 5) }
+    var total: TimeInterval { 60 * Double(mode == .timer ? minutes : !isBreak ? focus : round == Self.rounds ? longRest : rest) }
     var text: String { clockText(mode == .stopwatch ? seconds.rounded(.down) : isActive ? seconds : total) }
 
     func start(now: Date = Date()) {

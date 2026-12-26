@@ -13,7 +13,7 @@ struct ItemView: View {
     /// 2 also the cub while there is something else to show, 3 also processor, memory and disk.
     static let squeezes = 0...3
 
-    private enum Part { case cub, time, art, controls, meters }
+    private enum Part { case cub, time, art, controls, prayer, meters }
     private static let control: CGFloat = 18, gap: CGFloat = 5
     private static let commands: [NowPlaying.Command] = [.previous, .toggle, .next]
 
@@ -25,7 +25,8 @@ struct ItemView: View {
         let controls: [(Part, CGFloat)] = media ? [(.controls, control * 3)] : []
         let cub: [(Part, CGFloat)] = squeeze < 2 || !(timing || media) ? [(.cub, timing || media || squeeze > 0 || model.hasNotch ? 26 : 66)] : []
         let left = timing ? cub + [(.time, model.timer.text.count > 5 ? 62 : 42)] + controls : media ? (squeeze == 0 ? [(.art, 16)] : []) + controls + cub : cub
-        return left + [(.meters, Meters.width(system: squeeze < 3))]
+        let prayer: [(Part, CGFloat)] = model.prayers.isInNotch && model.prayers.city != nil ? [(.prayer, PrayerMeter.width)] : []
+        return left + prayer + [(.meters, Meters.width(system: squeeze < 3))]
     }
 
     /// Even: windows begin on whole points, and half of it goes to each side of the middle.
@@ -74,6 +75,8 @@ struct ItemView: View {
                     Image(systemName: $0).font(.system(size: 9.5)).frame(width: Self.control)
                 }
             }
+        case .prayer:
+            PrayerMeter(prayers: model.prayers)
         case .meters:
             Meters(stats: model.stats, claude: model.claude, system: model.squeeze < 3)
         }

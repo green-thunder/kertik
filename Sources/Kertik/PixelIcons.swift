@@ -15,6 +15,22 @@ extension Utility {
 
     var art: [String] {
         switch self {
+        case .prayer: [
+            "......y.......",
+            "......y.......",
+            ".....ghh...y..",
+            "....ghhhh..h..",
+            "...ghhhhhi.o..",
+            "...ghhhhhi.w..",
+            "...hhhhhii.w..",
+            "....iiiii..w..",
+            "..eeeeeeeeee..",
+            "..eeekkkeeee..",
+            "..eekkkkkeee..",
+            "..eekkykkeee..",
+            "..eekkykkeee..",
+            "wwwwwwwwwwwwww",
+        ]
         case .currency: [
             "....yyyyyy....",
             "..yywwwwyyya..",

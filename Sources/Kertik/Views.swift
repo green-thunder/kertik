@@ -123,6 +123,8 @@ struct Pages: NSViewRepresentable {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeNSView(context: Context) -> PagesView { PagesView(model) }
     func updateNSView(_ view: PagesView, context: Context) { view.show(page, moves: !reduceMotion) }
+    /// All there is. Left to AppKit, it would measure everything on the page, in every frame of an animation around it.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: PagesView, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
 }
 
 final class PagesView: NSView {
@@ -790,7 +792,11 @@ private struct TimerView: View {
                     if timer.isActive { Text(state).fontWeight(.semibold).foregroundStyle(.white.opacity(0.7)) } else { modes }
                 }
                 .frame(height: 24)
-                PixelTime(text: timer.text, pixel: 6).padding(.bottom, 4)
+                HStack(spacing: 18) {
+                    PixelTime(text: timer.text, pixel: 6)
+                    if timer.mode == .pomodoro { rounds }
+                }
+                .padding(.bottom, 4)
                 HStack(spacing: 8) {
                     if timer.isActive {
                         Button(timer.isRunning ? "Pause" : "Resume") { timer.isRunning ? timer.pause() : timer.resume() }
@@ -798,7 +804,7 @@ private struct TimerView: View {
                         Button(timer.isBreak ? "Skip break" : stopwatch ? "Reset" : "Cancel") { timer.isBreak ? timer.endBreak() : timer.cancel() }
                             .buttonStyle(PillButton())
                     } else {
-                        Button("Start") { timer.start() }.buttonStyle(PillButton(prominent: true))
+                        Button("Start") { timer.start() }.buttonStyle(PillButton(prominent: true)).fixedSize()
                         if timer.mode == .timer {
                             ForEach([5, 10, 25, 45], id: \.self) { minutes in
                                 Button("\(minutes) min") { timer.minutes = minutes }
@@ -807,7 +813,9 @@ private struct TimerView: View {
                                     .accessibilityAddTraits(timer.minutes == minutes ? .isSelected : [])
                             }
                         } else if timer.mode == .pomodoro {
-                            Text("\(phase), then a \(timer.round == TimerStore.rounds ? "15" : "5") minute break").foregroundStyle(.white.opacity(0.7))
+                            MinuteDial(title: "Focus", minutes: $timer.focus, range: 5...120, step: 5)
+                            MinuteDial(title: "Break", minutes: $timer.rest, range: 1...30, step: 1)
+                            MinuteDial(title: "Long break", minutes: $timer.longRest, range: 5...60, step: 5)
                         }
                     }
                 }
@@ -835,10 +843,52 @@ private struct TimerView: View {
         .padding(.leading, -10) // Its words line up with the time below.
     }
 
+    /// One mark for each focus, lit once it is done.
+    private var rounds: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(phase).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
+            HStack(spacing: 4) {
+                ForEach(1...TimerStore.rounds, id: \.self) { n in
+                    let isDone = n < timer.round || n == timer.round && timer.isBreak
+                    Capsule().fill(isDone ? AnyShapeStyle(iceGradient) : AnyShapeStyle(.white.opacity(0.15)))
+                        .overlay { if n == timer.round, !isDone { Capsule().strokeBorder(Color.ice, lineWidth: 1.5) } }
+                        .frame(width: 20, height: 7)
+                }
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
     private var phase: String { timer.isBreak ? timer.round == TimerStore.rounds ? "Long break" : "Break" : "Focus \(timer.round) of \(TimerStore.rounds)" }
     private var state: String {
         let name = timer.mode == .pomodoro ? phase : timer.mode.rawValue
         return !timer.isRunning ? "\(name), paused" : timer.mode == .stopwatch ? name : "\(name) until \(timer.zero.formatted(date: .omitted, time: .shortened))"
+    }
+}
+
+/// Minutes between a minus and a plus; holding one goes on.
+private struct MinuteDial: View {
+    let title: String
+    @Binding var minutes: Int
+    let range: ClosedRange<Int>, step: Int
+
+    var body: some View {
+        HStack(spacing: 0) {
+            button("minus", by: -step)
+            Text("\(minutes) min").font(.system(size: 12, weight: .semibold).monospacedDigit()).fixedSize().frame(maxWidth: .infinity)
+            button("plus", by: step)
+        }
+        .frame(width: 88, height: 27)
+        .background(.white.opacity(0.14), in: Capsule())
+        .overlay(alignment: .bottom) { Text(title).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).fixedSize().offset(y: 17) }
+        .accessibilityRepresentation { Stepper("\(title), \(minutes) minutes", value: $minutes, in: range, step: step) }
+    }
+
+    private func button(_ icon: String, by change: Int) -> some View {
+        let new = min(max(minutes + change, range.lowerBound), range.upperBound)
+        return Button { minutes = new } label: { Image(systemName: icon).font(.system(size: 9, weight: .bold)).frame(width: 21, height: 27).contentShape(Rectangle()) }
+            .buttonStyle(.plain).buttonRepeatBehavior(.enabled).disabled(new == minutes)
+            .foregroundStyle(.white.opacity(new == minutes ? 0.3 : 1))
     }
 }
 
