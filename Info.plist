@@ -10,5 +10,7 @@
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
+    <key>NSCameraUsageDescription</key><string>The Mirror tool shows you the camera's picture. Nothing is recorded or sent.</string>
+    <key>NSAudioCaptureUsageDescription</key><string>The Sound tool plays an app's sound on at the volume you set for it. Nothing is recorded or sent.</string>
 </dict>
 </plist>

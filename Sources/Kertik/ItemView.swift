@@ -21,10 +21,10 @@ struct ItemView: View {
 
     /// From left to right. Fixed widths: the window or menu bar item has to know its length, and a number that changes must not move the rest.
     private static func parts(_ model: NotchModel, _ squeeze: Int) -> [(part: Part, width: CGFloat)] {
-        let timing = model.timer.remaining > 0, media = model.nowPlaying.showsControls
+        let timing = model.timer.isActive, media = model.nowPlaying.showsControls
         let controls: [(Part, CGFloat)] = media ? [(.controls, control * 3)] : []
         let cub: [(Part, CGFloat)] = squeeze < 2 || !(timing || media) ? [(.cub, timing || media || squeeze > 0 || model.hasNotch ? 26 : 66)] : []
-        let left = timing ? cub + [(.time, 42)] + controls : media ? (squeeze == 0 ? [(.art, 16)] : []) + controls + cub : cub
+        let left = timing ? cub + [(.time, model.timer.text.count > 5 ? 62 : 42)] + controls : media ? (squeeze == 0 ? [(.art, 16)] : []) + controls + cub : cub
         return left + [(.meters, Meters.width(system: squeeze < 3))]
     }
 
@@ -60,10 +60,10 @@ struct ItemView: View {
         case .cub:
             // Worn out when the Claude limit is.
             let idle: PetView.Mood = (model.claude.active?.worst ?? 0) >= 90 ? .sleep : width > 26 ? .stroll : .calm
-            PetView(mood: timer.isRunning ? .run : timer.remaining > 0 ? .calm : player.track?.isPlaying == true ? .dance : idle)
+            PetView(mood: timer.isRunning && !timer.isBreak ? .run : timer.isActive ? .calm : player.track?.isPlaying == true ? .dance : idle)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 3)
         case .time:
-            Text(clockText(timer.remaining)).font(.system(size: 12, weight: .semibold).monospacedDigit())
+            Text(timer.text).font(.system(size: 12, weight: .semibold).monospacedDigit())
                 .foregroundStyle(timer.isRunning ? AnyShapeStyle(Color.ice) : AnyShapeStyle(.secondary))
         case .art:
             Artwork(player: player, size: width)

@@ -48,6 +48,39 @@ import WebKit
         window.makeKeyAndOrderFront(nil)
     }
 
+    // shortcut: finds the buttons on Spotify's page by the names it gives them; under other names ours are not shown
+    private static let buttons = """
+        const bar = document.querySelector('[data-testid="now-playing-bar"]') || document;
+        const find = {
+            shuffle: bar.querySelector('[data-testid="control-button-shuffle"], button[role="switch"][aria-label*="shuffle" i]'),
+            loop: bar.querySelector('[data-testid="control-button-repeat"]'),
+            like: bar.querySelector('[data-testid="now-playing-widget"] button[aria-checked], [data-testid="add-button"]'),
+        };
+        """
+
+    func options() async -> (shuffle: Track.Shuffle?, loop: Track.Loop?, liked: Bool?)? {
+        let answer = try? await web?.evaluateJavaScript("""
+            (() => {
+                \(Self.buttons)
+                return Object.fromEntries(Object.entries(find).map(([name, button]) => [name, button && !button.disabled ? button.getAttribute('aria-checked') || '' : '']));
+            })()
+            """)
+        guard let states = answer as? [String: String] else { return nil }
+        return (["true": .songs, "mixed": .songs, "false": .off][states["shuffle"]!], ["true": .all, "mixed": .one, "false": .off][states["loop"]!], ["true": true, "false": false][states["like"]!])
+    }
+
+    func press(_ option: NowPlaying.Option) async {
+        // A second press of the heart would open the page's list of playlists.
+        _ = try? await web?.evaluateJavaScript("""
+            (() => {
+                \(Self.buttons)
+                const button = find['\(option)'];
+                if (button && !button.disabled && !('\(option)' === 'like' && button.getAttribute('aria-checked') === 'true')) button.click();
+            })()
+            """)
+        try? await Task.sleep(for: .seconds(0.5))
+    }
+
     /// Sound starts only in a page that is in a window, though the window need not be on screen.
     private func prepare() -> (window: NSWindow, web: WKWebView) {
         let web = web ?? load()
@@ -116,7 +149,7 @@ import WebKit
     }
 
     /// Without it an app that has no menu bar cannot paste a password.
-    private static func addEditMenu() {
+    static func addEditMenu() {
         guard NSApp.mainMenu == nil else { return }
         let edit = NSMenu(title: "Edit"), all = NSMenu(), item = NSMenuItem()
         for (title, action, key) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a"), ("Close", "performClose:", "w")] {

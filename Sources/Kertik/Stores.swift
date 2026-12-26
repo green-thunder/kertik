@@ -2,7 +2,7 @@ import AppKit
 import Combine
 
 enum Tab: String, CaseIterable {
-    case home = "Home", claude = "Claude", music = "Music", shelf = "Shelf", clipboard = "Clipboard", timer = "Timer", rest = "Break"
+    case home = "Home", claude = "Claude", music = "Music", shelf = "Shelf", clipboard = "Clipboard", timer = "Timer", tools = "Tools", rest = "Break"
     var icon: String {
         switch self {
         case .home: "square.grid.2x2"
@@ -11,18 +11,47 @@ enum Tab: String, CaseIterable {
         case .shelf: "tray"
         case .clipboard: "doc.on.clipboard"
         case .timer: "timer"
+        case .tools: "wrench.and.screwdriver"
         case .rest: "gamecontroller"
         }
     }
 }
 
 /// What the Break tab offers.
-enum Activity: String {
-    case run = "Snow run", fish = "Fish catch", breathe = "Breathe"
+enum Activity: String, CaseIterable {
+    case run = "Snow run", fish = "Fish catch", merge = "2048", blocks = "Blocks", mines = "Minesweeper", typing = "Typing", darts = "Darts", breathe = "Breathe"
+    /// Of the panel, where the usual one is too low.
+    var height: CGFloat? { self == .blocks ? 330 : self == .merge || self == .mines ? 278 : nil }
 }
 
+/// Where the open notch has its row of tabs.
+enum TabPlace: String, CaseIterable { case top = "Top", bottom = "Bottom", left = "Left" }
+
 @MainActor final class NotchModel: ObservableObject {
-    static let tabs = Tab.allCases.filter { $0 != .claude || ClaudeStore.isInstalled }
+    static let allTabs = Tab.allCases.filter { $0 != .claude || ClaudeStore.isInstalled }
+    private static let defaults = UserDefaults.standard
+
+    /// Every tab there is, in the user's order. One that a new version brings goes to the end.
+    @Published var tabOrder = kept("tabOrder").reduce(into: [Tab]()) { if allTabs.contains($1), !$0.contains($1) { $0.append($1) } } {
+        didSet { Self.defaults.set(tabOrder.map(\.rawValue), forKey: "tabOrder") }
+    }
+    @Published var hiddenTabs = Set((defaults.stringArray(forKey: "hiddenTabs") ?? []).compactMap(Tab.init)) {
+        didSet {
+            Self.defaults.set(hiddenTabs.map(\.rawValue), forKey: "hiddenTabs")
+            if !tabs.contains(tab) { tab = tabs[0] }
+        }
+    }
+    /// The ones shown. Never none: the settings are reached from there.
+    var tabs: [Tab] {
+        let shown = tabOrder.filter { !hiddenTabs.contains($0) }
+        return shown.isEmpty ? [.home] : shown
+    }
+    private static func kept(_ key: String) -> [Tab] { (defaults.stringArray(forKey: key) ?? []).compactMap(Tab.init) + allTabs }
+
+    @Published var tabPlace = TabPlace(rawValue: defaults.string(forKey: "tabPlace") ?? "") ?? .top { didSet { Self.defaults.set(tabPlace.rawValue, forKey: "tabPlace") } }
+    let tools = OpenTool()
+    /// What the cub calls the user; the Mac's own name for them until they give another.
+    @Published var name = defaults.string(forKey: "name") ?? NSFullUserName().split(separator: " ").first.map(String.init) ?? "" { didSet { Self.defaults.set(name, forKey: "name") } }
 
     @Published var isOpen = false
     @Published var pinned = false
@@ -48,14 +77,30 @@ enum Activity: String {
     let shelf = ShelfStore()
     let clipboard = ClipboardStore()
     let timer = TimerStore()
+    let weather = WeatherStore()
+    let currency = CurrencyStore()
+    let world = WorldStore()
+    let countdown = CountdownStore()
+    let mixer = Mixer()
+    let screenTime = ScreenTimeStore()
+    let cub = CubStore()
     let nowPlaying = NowPlaying()
     let claude = ClaudeStore()
     let stats = SystemStats()
 
+    /// Whether the user is looking at that tab. The pages are kept, so a hidden one has to know to rest.
+    func shows(_ tab: Tab) -> Bool { isOpen && self.tab == tab }
+
     var openSize: CGSize {
+        let height: CGFloat? = switch tab {
         // Every account in sight without scrolling, up to eight.
-        // Beside a real notch the tabs have less room.
-        CGSize(width: hasNotch ? 700 : 640, height: tab == .claude ? max(264, 42 + 64 * CGFloat(min(claude.accounts.count, 7))) : 224)
+        case .claude: max(264, 42 + 64 * CGFloat(min(claude.accounts.count, 7)))
+        case .tools: tools.open?.height ?? 244
+        case .rest: activity?.height
+        default: nil
+        }
+        // Beside a real notch the tabs have less room. Below everything they leave it a row of its own.
+        return CGSize(width: hasNotch ? 770 : 640, height: (height ?? 224) + (hasNotch && tabPlace == .bottom ? closedSize.height : 0))
     }
 }
 
@@ -63,23 +108,30 @@ struct Todo: Codable, Identifiable, Equatable {
     var id = UUID()
     var text: String
     var done = false
+    /// Nil is the first list, which was the only one once.
+    var list: String?
 }
 
 @MainActor final class TodoStore: ObservableObject {
+    static let lists = ["Personal", "Work", "Focus"]
     private let defaults: UserDefaults
     @Published var items: [Todo] {
         didSet { defaults.set(try? JSONEncoder().encode(items), forKey: "todos") }
     }
+    @Published var list: String { didSet { defaults.set(list, forKey: "todoList") } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         items = defaults.data(forKey: "todos").flatMap { try? JSONDecoder().decode([Todo].self, from: $0) } ?? []
+        list = defaults.string(forKey: "todoList").flatMap { Self.lists.contains($0) ? $0 : nil } ?? Self.lists[0]
     }
 
+    func isShown(_ todo: Todo) -> Bool { (todo.list ?? Self.lists[0]) == list }
     func add(_ text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !text.isEmpty { items.append(Todo(text: text)) }
+        if !text.isEmpty { items.append(Todo(text: text, list: list)) }
     }
+    func clearDone() { items.removeAll { $0.done && isShown($0) } }
 }
 
 /// Holds links to files, not copies: the files stay where they are.
@@ -102,11 +154,14 @@ struct Todo: Codable, Identifiable, Equatable {
     func removeMissing() { files.removeAll { !FileManager.default.fileExists(atPath: $0.path) } }
 }
 
-/// Text copied since launch. Kept in memory only, so nothing private is written to disk.
+/// Text copied since launch. Kept in memory only, so nothing private is written to disk, except what the user pins.
 @MainActor final class ClipboardStore: ObservableObject {
     struct Item: Identifiable, Equatable {
         let id = UUID()
         let text: String
+        /// The bundle identifier of the app in front at the time.
+        let app: String?
+        var isPinned = false
     }
     static let limit = 50
     // Password managers mark what they copy with these types (nspasteboard.org).
@@ -114,13 +169,15 @@ struct Todo: Codable, Identifiable, Equatable {
         "org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType",
     ]
 
-    @Published private(set) var items: [Item] = []
-    private let pasteboard: NSPasteboard
+    /// The pinned ones come first.
+    @Published private(set) var items: [Item]
+    private let pasteboard: NSPasteboard, defaults: UserDefaults
     private var changeCount: Int
     private var poller: Timer?
 
-    init(pasteboard: NSPasteboard = .general) {
-        self.pasteboard = pasteboard
+    init(pasteboard: NSPasteboard = .general, defaults: UserDefaults = .standard) {
+        (self.pasteboard, self.defaults) = (pasteboard, defaults)
+        items = (defaults.stringArray(forKey: "pinnedCopies") ?? []).map { Item(text: $0, app: nil, isPinned: true) }
         changeCount = pasteboard.changeCount
         // macOS has no notification for a copy, so every clipboard app polls the counter.
         poller = .common(every: 0.5) { [weak self] in self?.poll() }
@@ -132,39 +189,61 @@ struct Todo: Codable, Identifiable, Equatable {
         guard Self.privateTypes.isDisjoint(with: (pasteboard.types ?? []).map(\.rawValue)),
               let text = pasteboard.string(forType: .string),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        items.removeAll { $0.text == text }
-        items.insert(Item(text: text), at: 0)
-        items = Array(items.prefix(Self.limit))
+        guard !items.contains(where: { $0.text == text && $0.isPinned }) else { return }
+        let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, pinned = items.filter(\.isPinned)
+        items = pinned + ([Item(text: text, app: app)] + items.filter { !$0.isPinned && $0.text != text }).prefix(Self.limit)
+    }
+
+    func togglePin(_ item: Item) {
+        guard let place = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[place].isPinned.toggle()
+        items = items.filter(\.isPinned) + items.filter { !$0.isPinned }
+        defaults.set(items.filter(\.isPinned).map(\.text), forKey: "pinnedCopies")
     }
 
     func copy(_ item: Item) {
         pasteboard.clearContents()
         pasteboard.setString(item.text, forType: .string)
     }
-    func clear() { items = [] }
+    func clear() { items.removeAll { !$0.isPinned } }
 }
 
+/// One clock for all three: a timer, a pomodoro and a stopwatch.
 @MainActor final class TimerStore: ObservableObject {
-    @Published var minutes = 25
-    /// Seconds left; above zero while a timer is running or paused.
-    @Published private(set) var remaining: TimeInterval = 0
-    @Published private(set) var isRunning = false
-    private(set) var total: TimeInterval = 0
-    var onFinish: () -> Void = {}
+    enum Mode: String, CaseIterable { case timer = "Timer", pomodoro = "Pomodoro", stopwatch = "Stopwatch" }
+    /// A break follows every focus, a long one after the last.
+    static let rounds = 4
 
-    private var endsAt = Date.distantFuture
+    @Published var mode = Mode.timer { didSet { (round, isBreak) = (1, false) } }
+    @Published var minutes = 25
+    /// Seconds left, or passed for the stopwatch.
+    @Published private(set) var seconds: TimeInterval = 0
+    /// Running or paused.
+    @Published private(set) var isActive = false
+    @Published private(set) var isRunning = false
+    @Published private(set) var round = 1
+    @Published private(set) var isBreak = false
+    /// While running: when the time is up, or when the stopwatch was at zero.
+    private(set) var zero = Date.distantFuture
+    var onFinish: () -> Void = {}
+    var onFocus: () -> Void = {}
+
     private var ticker: Timer?
     private var activity: NSObjectProtocol?
 
+    /// All of the time there is, in seconds.
+    var total: TimeInterval { 60 * Double(mode == .timer ? minutes : !isBreak ? 25 : round == Self.rounds ? 15 : 5) }
+    var text: String { clockText(mode == .stopwatch ? seconds.rounded(.down) : isActive ? seconds : total) }
+
     func start(now: Date = Date()) {
-        total = TimeInterval(minutes * 60)
-        remaining = total
+        seconds = mode == .stopwatch ? 0 : total
+        isActive = true
         resume(now: now)
     }
 
     func resume(now: Date = Date()) {
-        guard remaining > 0, !isRunning else { return }
-        endsAt = now.addingTimeInterval(remaining)
+        guard isActive, !isRunning else { return }
+        zero = now.addingTimeInterval(mode == .stopwatch ? -seconds : seconds)
         isRunning = true
         ticker = .common(every: 0.25) { [weak self] in self?.tick() }
         // Without this, App Nap can make the timer ring late behind a full-screen app.
@@ -173,24 +252,43 @@ struct Todo: Codable, Identifiable, Equatable {
 
     func pause(now: Date = Date()) {
         guard isRunning else { return }
-        remaining = max(0, endsAt.timeIntervalSince(now))
+        seconds = time(at: now)
         halt()
     }
 
     func cancel() {
-        halt()
-        remaining = 0
+        end()
+        (round, isBreak) = (1, false)
+    }
+
+    /// The next focus waits for its Start, so that it never begins without the user.
+    func endBreak() {
+        end()
+        (round, isBreak) = (round % Self.rounds + 1, false)
     }
 
     func tick(now: Date = Date()) {
         guard isRunning else { return }
-        let left = max(0, endsAt.timeIntervalSince(now))
+        let time = time(at: now)
         // Once a second is enough for the display, and every change redraws the menu bar item.
-        if left == 0 || left.rounded(.up) != remaining.rounded(.up) { remaining = left }
-        if left == 0 {
-            halt()
+        if mode == .stopwatch {
+            if time.rounded(.down) != seconds.rounded(.down) { seconds = time }
+        } else if time == 0 {
+            if mode != .pomodoro { end() } else if isBreak { endBreak() } else {
+                end()
+                onFocus()
+                isBreak = true
+                start(now: now)
+            }
             onFinish()
-        }
+        } else if time.rounded(.up) != seconds.rounded(.up) { seconds = time }
+    }
+
+    private func time(at now: Date) -> TimeInterval { max(0, mode == .stopwatch ? now.timeIntervalSince(zero) : zero.timeIntervalSince(now)) }
+
+    private func end() {
+        halt()
+        (isActive, seconds) = (false, 0)
     }
 
     private func halt() {
@@ -205,6 +303,17 @@ func clockText(_ seconds: TimeInterval) -> String {
     // A web page can claim any length for its song, and Int() of a number too large for it ends the app.
     let s = Int(min(max(seconds, 0), 359_999).rounded(.up))
     return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+}
+
+/// Nil when there is no internet, or no such answer.
+func fetch<Answer: Decodable>(_: Answer.Type, _ address: String, _ query: [String: String] = [:]) async -> Answer? {
+    var parts = URLComponents(string: address)!
+    if !query.isEmpty { parts.queryItems = query.map { .init(name: $0, value: $1) } }
+    let session = URLSession(configuration: .ephemeral) // no cookies
+    defer { session.finishTasksAndInvalidate() }
+    guard let url = parts.url, let (data, response) = try? await session.data(for: URLRequest(url: url, timeoutInterval: 15)),
+          (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+    return try? JSONDecoder().decode(Answer.self, from: data)
 }
 
 extension Timer {

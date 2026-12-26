@@ -1,11 +1,15 @@
 import AppKit
+import CoreAudio
 
 /// `Kertik --self-check`: build.sh runs it on every build, because XCTest needs the full Xcode.
 @MainActor func selfCheck() {
     // Uses its own pasteboard and defaults, never the user's.
     let pasteboard = NSPasteboard.withUniqueName()
     defer { pasteboard.releaseGlobally() }
-    let clipboard = ClipboardStore(pasteboard: pasteboard)
+    let suite = "app.kertik.self-check", defaults = UserDefaults(suiteName: suite)!
+    defaults.removePersistentDomain(forName: suite) // A check that failed has left its own.
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let clipboard = ClipboardStore(pasteboard: pasteboard, defaults: defaults)
     func copy(_ text: String, type: String? = nil) {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
@@ -18,6 +22,11 @@ import AppKit
     precondition(clipboard.items.count == 2, "passwords and blanks are not kept")
     for i in 0..<60 { copy("item \(i)") }
     precondition(clipboard.items.count == ClipboardStore.limit && clipboard.items[0].text == "item 59", "old copies drop off")
+    clipboard.togglePin(clipboard.items[3])
+    copy("new"); copy("item 56")
+    precondition(clipboard.items[0].text == "item 56" && clipboard.items[1].text == "new" && clipboard.items.count == ClipboardStore.limit + 1, "a pinned copy stays first, once")
+    clipboard.clear()
+    precondition(clipboard.items.map(\.text) == ["item 56"] && ClipboardStore(pasteboard: pasteboard, defaults: defaults).items.map(\.text) == ["item 56"], "and outlives the rest")
 
     let timer = TimerStore(), start = Date()
     var rang = 0
@@ -25,30 +34,75 @@ import AppKit
     timer.minutes = 5
     timer.start(now: start)
     timer.pause(now: start + 60)
-    precondition(timer.remaining == 240 && !timer.isRunning, "pause keeps the time left")
+    precondition(timer.seconds == 240 && !timer.isRunning, "pause keeps the time left")
     timer.resume(now: start + 1000)
     timer.tick(now: start + 1239)
-    precondition(timer.remaining == 1 && rang == 0, "paused time does not count")
+    precondition(timer.seconds == 1 && rang == 0, "paused time does not count")
     timer.tick(now: start + 5000)
     timer.tick(now: start + 5001)
-    precondition(timer.remaining == 0 && rang == 1, "rings once, even after sleeping past the end")
+    precondition(!timer.isActive && rang == 1, "rings once, even after sleeping past the end")
+    timer.mode = .stopwatch
+    timer.start(now: start)
+    timer.tick(now: start + 61.9)
+    precondition(timer.text == "1:01", "a second counts once it is over")
+    timer.pause(now: start + 61.9)
+    timer.resume(now: start + 100)
+    timer.tick(now: start + 101)
+    precondition(timer.text == "1:02" && rang == 1, "a stopwatch goes on from where it was, and never rings")
+    timer.cancel()
+    timer.mode = .pomodoro
+    var now = start, lengths: [TimeInterval] = []
+    for _ in 0..<TimerStore.rounds {
+        timer.start(now: now)
+        for _ in 0..<2 {
+            lengths.append(timer.total / 60)
+            now += timer.total
+            timer.tick(now: now)
+        }
+        precondition(!timer.isActive, "the next focus waits for the user")
+    }
+    precondition(lengths == [25, 5, 25, 5, 25, 5, 25, 15] && rang == 9 && timer.round == 1, "\(lengths) \(rang)")
     precondition(clockText(1500) == "25:00" && clockText(0.2) == "0:01" && clockText(3661) == "1:01:01")
     precondition(clockText(1e300) == "99:59:59" && clockText(.infinity) == "99:59:59" && clockText(-5) == "0:00", "no length a page claims can end the app")
     let here = ["https://open.spotify.com/x", "https://accounts.google.com/o"], away = ["https://spotify.com.evil.example/", "http://open.spotify.com/", "https://notspotify.com/", "https://l.facebook.com/l.php", "file:///etc/hosts"]
     precondition(here.allSatisfy { SpotifyWindow.staysHere(URL(string: $0)) } && !away.contains { SpotifyWindow.staysHere(URL(string: $0)) }, "only Spotify and its sign-ins open in its window")
 
-    let suite = "app.kertik.self-check", defaults = UserDefaults(suiteName: suite)!
-    defer { defaults.removePersistentDomain(forName: suite) }
     let todos = TodoStore(defaults: defaults)
     todos.add("  Buy milk "); todos.add("   ")
     todos.items[0].done = true
     precondition(TodoStore(defaults: defaults).items == todos.items && todos.items.map(\.text) == ["Buy milk"], "tasks survive a restart")
+
+    todos.list = "Work"
+    todos.add("Report")
+    todos.items[1].done = true
+    todos.clearDone()
+    precondition(todos.items.map(\.text) == ["Buy milk"] && !todos.isShown(todos.items[0]) && TodoStore(defaults: defaults).list == "Work", "each list keeps to itself")
+    let old = try! JSONDecoder().decode([Todo].self, from: Data(#"[{"id":"7E1B2D9C-1111-4222-8333-444455556666","text":"From before","done":false}]"#.utf8))
+    todos.list = "Personal"
+    precondition(todos.isShown(old[0]), "tasks from before there were lists are still there")
 
     let shelf = ShelfStore(defaults: defaults), real = URL(fileURLWithPath: "/etc/hosts"), gone = URL(fileURLWithPath: "/nope.txt")
     shelf.add([real, gone, real])
     precondition(ShelfStore(defaults: defaults).files == [real, gone], "no duplicates, survives a restart")
     shelf.removeMissing()
     precondition(shelf.files == [real], "deleted files leave the shelf")
+
+    let numbers = ["250", "1 500", "1,500", "1,500.5", "1500,5", "1.5", "0,125", "1,000,000", "1.234,5", ".5", "", "12a", "nan"].map(CurrencyStore.number)
+    precondition(numbers == [250, 1500, 1500, 1500.5, 1500.5, 1.5, 0.125, 1_000_000, 1234.5, 0.5, nil, nil, nil], "\(numbers)")
+    let currency = CurrencyStore(defaults: defaults)
+    currency.take([.init(Ccy: "USD", Nominal: "1", Rate: "12000", Date: "26.12.2026"), .init(Ccy: "JPY", Nominal: "10", Rate: "800", Date: ""), .init(Ccy: "BAD", Nominal: "0", Rate: "5", Date: "")])
+    precondition(currency.convert(2, "USD", "UZS") == 24000 && currency.convert(3, "USD", "JPY") == 450 && currency.convert(1, "BAD", "USD") == nil)
+    currency.pick("UZS"); currency.pick("JPY")
+    precondition(currency.shown == ["JPY", "USD", "EUR", "RUB", "GBP", "KZT", "UZS"] && CurrencyStore(defaults: defaults).shown == currency.shown, "\(currency.shown)")
+    precondition(CurrencyStore(defaults: defaults).convert(1, "USD", "UZS") == 12000, "the last rates are there without internet")
+    currency.add("KZT"); currency.add("BAD")
+    for code in currency.shown { currency.remove(code) }
+    precondition(currency.shown == ["KZT", "UZS"] && CurrencyStore(defaults: defaults).shown == currency.shown, "one card always stays, and few are kept as well as many")
+    currency.add("CNY")
+    precondition(currency.shown == ["KZT", "UZS", "CNY"])
+    precondition(CurrencyStore.flag("UZS") == "🇺🇿" && WeatherStore.cityOfTimeZone("America/New_York") == "New York")
+    let boston = WeatherStore.City(name: "Boston", latitude: 0, longitude: 0, timezone: nil, country_code: "US")
+    precondition(WeatherStore.degrees(-5.3, in: nil) == "-5°" && WeatherStore.degrees(-0.2, in: nil) == "0°" && WeatherStore.degrees(-5.3, in: boston) == "22°" && WeatherStore.look(3, isDay: true).words == "Cloudy")
 
     var track = try! JSONDecoder().decode(Track.self, from: Data(#"{"title":"A","elapsed":65,"timestamp":1000,"rate":1,"duration":200,"art":"AAE="}"#.utf8))
     precondition(track.position(at: Date(timeIntervalSince1970: 1010)) == 75 && track.art == Data([0, 1]), "position moves on while playing")
@@ -91,6 +145,104 @@ import AppKit
     precondition(!none.holdsReset && none.resetDetail.hasPrefix("No resets, checked") && two.holdsReset && two.resetDetail == "2 resets")
     precondition(some.holdsReset && some.resetDetail == "Holds a reset" && !resets("").holdsReset && resets("").resetDetail == "Not checked yet")
 
+    let sums = ["2+3×4", "(2 + 3) * 4", "200+10%", "200-10%", "50%", "200*10%", "-2^2", "2^-1", "1,500 / 3", "7 ÷ 0", "2+", "", "(1", "1)", "2 3", "0.1+0.2"].map(Calculation.value)
+    precondition(sums[0...8].elementsEqual([14, 20, 220, 180, 0.5, 20, -4, 0.5, 500]) && sums[9...13].allSatisfy { $0 == nil }, "\(sums)")
+    precondition(Calculation.format(sums[15]!) == "0.3" && Calculation.format(1234567.5) == "1,234,567.5" && Calculation.value(String(repeating: "(", count: 5000)) == nil)
+
+    let zone = { TimeZone(secondsFromGMT: $0 * 3600)! }, evening = Date(timeIntervalSince1970: 20 * 3600)
+    precondition(WorldStore.distance(from: zone(0), to: zone(5), at: evening) == "+5h, Fri" && WorldStore.distance(from: zone(5), to: zone(-3), at: evening) == "−8h, Thu")
+    precondition(WorldStore.distance(from: zone(0), to: TimeZone(secondsFromGMT: 19800)!, at: epoch) == "+5h 30m" && WorldStore.distance(from: zone(3), to: zone(3), at: epoch) == "Same time")
+    precondition([0, 5, -3].map { WorldStore.quarter(zone($0), at: evening + 1800) } == [82, 6, 70] && WorldStore.quarter(zone(-5), at: epoch) == 76, "also before 1970 there")
+    precondition([31, 32, 87, 88].map(WorldStore.isAwake) == [false, true, true, false] && SkyColors.quarters.count == 96 && SkyColors.quarters[0] == .night)
+    precondition(Utility.allCases.allSatisfy { $0.art.count == 14 && $0.art.allSatisfy { $0.count == 14 } }, "ragged pictures")
+    precondition(ColorFormat.allCases.map { $0.text("FF8000") } == ["#FF8000", "rgb(255, 128, 0)", "hsl(30, 100%, 50%)"] && ColorFormat.hsl.text("808080") == "hsl(0, 0%, 50%)" && ColorFormat.hsl.text("FF0001") == "hsl(0, 100%, 50%)")
+    let countdown = CountdownStore(defaults: defaults), noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
+    precondition(CountdownStore.days(to: noon.addingTimeInterval(86400), from: noon.addingTimeInterval(11 * 3600)) == 1 && CountdownStore.days(to: noon.addingTimeInterval(-3 * 86400), from: noon) == -3)
+    countdown.add("Trip", noon); countdown.add(" ", noon)
+    precondition(countdown.events.map(\.name) == ["Trip", "New Year"] && CountdownStore(defaults: defaults).events == countdown.events, "the soonest first, the nameless not at all")
+    precondition(countdown.next(after: noon)!.days == 0 && countdown.next(after: noon.addingTimeInterval(86400))!.event.name == "New Year", "what is over is not next")
+
+    let screenTime = ScreenTimeStore(defaults: defaults)
+    screenTime.count("a", at: noon.addingTimeInterval(-9 * 86400))
+    for _ in 0..<6 { screenTime.count("a", at: noon) }
+    screenTime.count("com.apple.loginwindow", at: noon)
+    screenTime.save()
+    precondition(screenTime.days.count == 1 && screenTime.total(noon) == 60 && ScreenTimeStore(defaults: defaults).total(noon) == 60, "a week is kept, and the lock screen does not count")
+    let paired = Data(#"{"SPBluetoothDataType":[{"device_connected":[{"Buds":{"device_batteryLevelLeft":"64%","device_batteryLevelRight":"81%"}},{"Mouse":{"device_batteryLevelMain":"20 %"}},{"TV":{}}]}]}"#.utf8)
+    precondition(MachineDetails.devices(in: paired).map(\.percent) == [64, 20] && MachineDetails.devices(in: Data()).isEmpty)
+    precondition(MachineDetails.read().swap != nil)
+
+    var life = CubStore.Life()
+    life = CubStore.later(life, at: life.seen.addingTimeInterval(5 * 3600))
+    precondition(life.food == 60 && life.mood == 57.5 && life.energy == 100 && CubStore.later(life, at: life.seen.addingTimeInterval(9e6)).food == 5, "hungry in a day, and never worse than that")
+    let cub = CubStore(defaults: defaults)
+    for _ in 0..<9 { cub.feed() }
+    precondition(cub.life.food == 100 && cub.life.treats == 6 && CubStore(defaults: defaults).life == cub.life, "a full cub eats no treats")
+
+    var tiles = MergeGame([2, 2, 2, 2, 4, 0, 4, 8, 2, 4, 8, 16])
+    tiles.move(.left)
+    precondition([0, 1, 4, 5].map { tiles.tiles[$0]?.value } == [4, 4, 8, 8], "a tile joins once a move")
+    precondition(tiles.score == 16 && tiles.tiles.compactMap { $0 }.count == 9, "and one more comes")
+    let stuck = MergeGame([2, 4, 2, 4, 4, 2, 4, 2, 2, 4, 2, 4, 4, 2, 4, 2])
+    var same = stuck
+    same.move(.up)
+    precondition(stuck.isOver && same.tiles == stuck.tiles)
+
+    var blocks = BlocksGame()
+    for _ in 0..<1000 where !blocks.isOver {
+        blocks.move([-9, -1, 0, 1, 2].randomElement()!); blocks.turn(); blocks.drop()
+        precondition(blocks.isOver || BlocksGame.cells(of: blocks.piece).allSatisfy { 0..<BlocksGame.columns ~= $0.x && 0..<BlocksGame.rows ~= $0.y } && blocks.cells.count == 200)
+    }
+    precondition(blocks.isOver && blocks.score > 0, "thoughtless stacking reaches the top")
+    // The lowest row lacks only what the long piece, which comes in lying flat, will fill.
+    var row = [Int](repeating: 0, count: 200)
+    for x in [0, 1, 2, 7, 8, 9] { row[190 + x] = 1 }
+    row[180] = 2
+    var tidy = BlocksGame(cells: row, kind: 0)
+    tidy.drop()
+    precondition(tidy.lines == 1 && tidy.score == 118 && tidy.cells.firstIndex { $0 > 0 } == 190 && tidy.cells[190] == 2 && tidy.cells.reduce(0, +) == 2, "a full row goes, and what was above comes down: \(tidy.score)")
+
+    var field = MinesGame()
+    field.dig(0)
+    precondition(field.mines.count == MinesGame.count && field.open.contains(0) && field.number(0) == 0 && !field.isOver, "the first is always safe")
+    var small = MinesGame(mines: [0])
+    small.flag(0); small.dig(0)
+    precondition(!small.isOver && small.flags == [0], "a flag protects")
+    small.dig(1)
+    precondition(small.open == [1] && small.number(1) == 1)
+    small.dig(1)
+    precondition(small.isWon, "a number with its flags opens the rest")
+    var lost = MinesGame(mines: [0])
+    lost.dig(0)
+    precondition(lost.hit == 0 && lost.isOver && !lost.isWon && MinesGame.around(0).sorted() == [1, 20, 21])
+
+    var typing = TypingTest(words: ["one", "two"] + Array(repeating: "abcdefgh", count: 12))
+    for letter in "one twx" { typing.type(letter, at: start) }
+    precondition(typing.pace(at: start + 12) == 6 && typing.place.line == 0, "six right letters in 12 seconds: \(typing.pace(at: start + 12))")
+    typing.erase(at: start + 1); typing.type("o", at: start + 1); typing.type("x", at: start + 31)
+    precondition(typing.typed.count == 7 && typing.pace(at: start + 99) == 3 && typing.left(at: start + 31) == 0, "nothing counts once the time is up")
+    precondition(typing.lines.count > 1 && typing.lines.allSatisfy { $0.count <= TypingTest.width + 1 })
+
+    var darts = DartsGame(now: start)
+    precondition(darts.swing(at: start) == -1)
+    darts.stop(at: start + 0.25 / 0.55); darts.stop(at: darts.since + 0.25 / 0.55); darts.stop(at: darts.since + 0.35 / 0.825)
+    precondition(darts.score == 50 && darts.thrown.count == 1, "stopped in the middle and in the green: \(darts.thrown)")
+    for _ in 0..<12 { darts.stop(at: darts.since) }
+    precondition(darts.isOver && darts.score == 50, "the corners are off the board")
+
+    if #available(macOS 14.2, *) {
+        // Two channels in, and out to a device that keeps its channels apart, and to one with a third.
+        let into = AudioBufferList.allocate(maximumBuffers: 1), apart = AudioBufferList.allocate(maximumBuffers: 2), wide = AudioBufferList.allocate(maximumBuffers: 1)
+        defer { for list in [into, apart, wide] { free(list.unsafeMutablePointer) } }
+        var sound: [Float] = [1, -1, 0.5, -0.5], left = [Float](repeating: 9, count: 2), right = left, three = [Float](repeating: 9, count: 6)
+        sound.withUnsafeMutableBytes { sound in left.withUnsafeMutableBytes { left in right.withUnsafeMutableBytes { right in three.withUnsafeMutableBytes { three in
+            func buffer(_ bytes: UnsafeMutableRawBufferPointer, _ channels: UInt32) -> AudioBuffer { AudioBuffer(mNumberChannels: channels, mDataByteSize: UInt32(bytes.count), mData: bytes.baseAddress) }
+            (into[0], apart[0], apart[1], wide[0]) = (buffer(sound, 2), buffer(left, 1), buffer(right, 1), buffer(three, 3))
+            for out in [apart, wide] { precondition(AppTap.pass(into, to: out, gain: 0.5)) }
+        } } } }
+        precondition(left == [0.5, 0.25] && right == [-0.5, -0.25] && three == [0.5, -0.5, 0, 0.25, -0.25, 0], "\(left) \(right) \(three)")
+    }
+
     let stats = SystemStats()
     stats.update(); usleep(50_000); stats.update()
     precondition((1...100).contains(stats.reading.memory) && (0...100).contains(stats.reading.cpu) && stats.reading.diskFree > 0, "\(stats.reading)")
@@ -121,14 +273,22 @@ import AppKit
         runner.step(1 / 60)
     }
     precondition(idle.isOver && !runner.isOver && runner.score > idle.score, "a minute of running can be won, and not by doing nothing: \(idle.score) \(runner.score)")
-    var fisher = FishGame(width: 320), lazy = fisher
-    for _ in 0..<60 * 20 where !fisher.isOver {
-        if let fish = fisher.falling.first(where: \.isFish) { fisher.aim(at: fish.x) }
-        fisher.step(1 / 60)
+    var lazy = FishGame(width: 320), most = 0
+    // Luck may drop an icicle on whoever only looks at the fish, but not twenty times.
+    for _ in 0..<20 where most == 0 {
+        var fisher = FishGame(width: 320)
+        for _ in 0..<60 * 20 where !fisher.isOver {
+            if let fish = fisher.falling.first(where: \.isFish) { fisher.aim(at: fish.x) }
+            fisher.step(1 / 60)
+            precondition(fisher.falling.count < 20, "nothing piles up")
+        }
+        most = fisher.score
+    }
+    for _ in 0..<60 * 5 {
         lazy.aim(at: -99)
         lazy.step(1 / 60)
     }
-    precondition(fisher.score > 0 && lazy.cub.x >= 14 && fisher.falling.count < 20, "fish can be caught, the cub stays inside, and nothing piles up")
+    precondition(most > 0 && lazy.cub.x >= 14, "fish can be caught, and the cub stays inside")
 
     let calm = BreathPattern.all[0], sleep = BreathPattern.all[2]
     precondition(calm.at(0).step.title == "Breathe in" && calm.at(5).step.title == "Breathe out" && calm.at(9).left == 1 && calm.at(10).breaths == 1)

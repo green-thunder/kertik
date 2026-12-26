@@ -5,7 +5,7 @@ extension Color {
     static let lavender = Color(red: 0.72, green: 0.66, blue: 1.0)
 }
 
-private let iceGradient = LinearGradient(colors: [.ice, .lavender], startPoint: .leading, endPoint: .trailing)
+let iceGradient = LinearGradient(colors: [.ice, .lavender], startPoint: .leading, endPoint: .trailing)
 
 extension View {
     func card(_ opacity: Double = 0.08, radius: CGFloat = 14) -> some View {
@@ -44,30 +44,31 @@ struct OpenView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 2) {
-                HStack(spacing: 2) {
-                    ForEach(NotchModel.tabs, id: \.self) { tab in
-                        IconButton(tab.rawValue, icon: tab.icon, active: model.tab == tab, highlighted: false) { model.tab = tab }
+        let row = max(model.closedSize.height, 30)
+        Group {
+            switch model.tabPlace {
+            case .top:
+                VStack(spacing: 10) {
+                    HStack(spacing: 2) { TabButtons(model: model); Spacer(minLength: 8); actions }.frame(height: row)
+                    pages
+                }
+            case .bottom:
+                VStack(spacing: 10) {
+                    pages.padding(.top, model.hasNotch ? row : 6)
+                    HStack(spacing: 2) { TabButtons(model: model); Spacer(minLength: 8); actions }.frame(height: 30)
+                        // Dark, because it lies over the snow.
+                        .padding(.horizontal, 6).background(.black.opacity(0.5), in: RoundedRectangle(cornerRadius: 11, style: .continuous)).padding(.horizontal, -6)
+                }
+                .padding(.bottom, -6)
+            case .left:
+                HStack(alignment: .top, spacing: 14) {
+                    TabButtons(model: model, isColumn: true).padding(.leading, -10).padding(.top, 3)
+                    VStack(spacing: 10) {
+                        HStack(spacing: 2) { Text(model.tab.rawValue).font(.system(size: 15, weight: .bold)); Spacer(minLength: 8); actions }.frame(height: row)
+                        pages
                     }
                 }
-                // One highlight that slides from tab to tab.
-                .background(alignment: .leading) {
-                    Color.clear.frame(width: IconButton.size.width, height: IconButton.size.height).card(0.18, radius: 8)
-                        .offset(x: CGFloat(NotchModel.tabs.firstIndex(of: model.tab) ?? 0) * (IconButton.size.width + 2))
-                        .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.25), value: model.tab)
-                }
-                Spacer(minLength: 8)
-                // The Home and Music tabs have their own, larger one.
-                if model.tab != .home, model.tab != .music { MiniPlayer(player: model.nowPlaying, compact: model.hasNotch) }
-                IconButton(model.pinned ? "Unpin" : "Keep open", icon: model.pinned ? "pin.fill" : "pin", active: model.pinned) {
-                    model.pinned.toggle()
-                }
-                QuackMenu(volume: $model.quack)
-                IconButton("Quit Kertik", icon: "power") { NSApp.terminate(nil) }
             }
-            .frame(height: max(model.closedSize.height, 30))
-            Pages(model: model, tab: model.tab, moves: !reduceMotion).padding(.top, 10)
         }
         .padding(.horizontal, 30)
         .padding(.top, 4)
@@ -76,23 +77,58 @@ struct OpenView: View {
         .ignoresSafeArea()
         .modifier(PanelText())
     }
+
+    private var pages: some View { Pages(model: model, page: .tab(model.tab)) }
+
+    @ViewBuilder private var actions: some View {
+        // The Home and Music tabs have their own, larger one.
+        if model.tab != .home, model.tab != .music { MiniPlayer(player: model.nowPlaying, compact: model.hasNotch || model.tabPlace != .top) }
+        IconButton(model.pinned ? "Unpin" : "Keep open", icon: model.pinned ? "pin.fill" : "pin", active: model.pinned) {
+            model.pinned.toggle()
+        }
+        QuackMenu(volume: $model.quack)
+        IconButton("Settings", icon: "gearshape") { SettingsWindow.shared.show(model) }
+    }
+}
+
+private struct TabButtons: View {
+    @ObservedObject var model: NotchModel
+    var isColumn = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let gap: CGFloat = isColumn ? 1 : 2, place = CGFloat(model.tabs.firstIndex(of: model.tab) ?? 0)
+        (isColumn ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(spacing: gap))) {
+            ForEach(model.tabs, id: \.self) { tab in
+                IconButton(tab.rawValue, icon: tab.icon, active: model.tab == tab, highlighted: false) { model.tab = tab }
+            }
+        }
+        // One highlight that slides from tab to tab.
+        .background(alignment: .topLeading) {
+            Color.clear.frame(width: IconButton.size.width, height: IconButton.size.height).card(0.18, radius: 8)
+                .offset(x: isColumn ? 0 : place * (IconButton.size.width + gap), y: isColumn ? place * (IconButton.size.height + gap) : 0)
+                .animation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.25), value: model.tab)
+        }
+    }
 }
 
 struct PanelText: ViewModifier {
     func body(content: Content) -> some View { content.foregroundStyle(.white).font(.system(size: 13)).fontDesign(.rounded).environment(\.colorScheme, .dark) }
 }
 
-/// The tabs, each made once and then kept: making the Claude tab anew took a tenth of a second every time.
-private struct Pages: NSViewRepresentable {
-    let model: NotchModel, tab: Tab, moves: Bool
+/// The tabs, and the tools in theirs, each made once and then kept: making the Claude tab anew took a tenth of a second every time.
+struct Pages: NSViewRepresentable {
+    let model: NotchModel, page: PagesView.Page
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeNSView(context: Context) -> PagesView { PagesView(model) }
-    func updateNSView(_ view: PagesView, context: Context) { view.show(tab, moves: moves) }
+    func updateNSView(_ view: PagesView, context: Context) { view.show(page, moves: !reduceMotion) }
 }
 
 final class PagesView: NSView {
-    private static var kept: [Tab: NSView] = [:]
+    enum Page: Hashable { case tab(Tab), tool(Utility) }
+    private static var kept: [Page: NSView] = [:]
     private let model: NotchModel
-    private var tab: Tab?
+    private var shown: Page?
 
     init(_ model: NotchModel) {
         self.model = model
@@ -102,46 +138,55 @@ final class PagesView: NSView {
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
 
-    /// Makes the tabs ahead of the first time they are opened, one at a time.
-    static func prepare(_ model: NotchModel) {
-        for (n, tab) in NotchModel.tabs.enumerated() where tab != .rest {
+    /// Makes them ahead of the first time they are opened, one at a time.
+    static func prepare(_ pages: [Page], _ model: NotchModel) {
+        for (n, page) in pages.enumerated() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2 + 0.3 * Double(n)) {
-                let page = page(tab, model)
+                let page = view(page, model)
                 if page.window == nil {
-                    page.frame.size = CGSize(width: model.openSize.width - 60, height: 180)
+                    // Rather too high: a text that had to grow later would open scrolled.
+                    page.frame.size = CGSize(width: model.openSize.width - 60, height: 260)
                     page.layoutSubtreeIfNeeded()
                 }
             }
         }
     }
 
-    private static func page(_ tab: Tab, _ model: NotchModel) -> NSView {
-        if let page = kept[tab] { return page }
+    private static func view(_ page: Page, _ model: NotchModel) -> NSView {
+        if let view = kept[page] { return view }
         let content = Group {
-            switch tab {
-            case .home: HomeView(model: model)
-            case .claude: ClaudeView(claude: model.claude)
-            case .music: MusicView(player: model.nowPlaying)
-            case .shelf: ShelfView(shelf: model.shelf)
-            case .clipboard: ClipboardView(clipboard: model.clipboard)
-            case .timer: TimerView(timer: model.timer)
-            case .rest: BreakView(model: model)
+            switch page {
+            case .tab(.home): HomeView(model: model)
+            case .tab(.claude): ClaudeView(claude: model.claude)
+            case .tab(.music): MusicView(model: model, player: model.nowPlaying)
+            case .tab(.shelf): ShelfView(model: model, shelf: model.shelf)
+            case .tab(.clipboard): ClipboardView(clipboard: model.clipboard)
+            case .tab(.timer): TimerView(timer: model.timer)
+            case .tab(.tools): ToolsView(model: model, tools: model.tools)
+            case .tab(.rest): BreakView(model: model)
+            case .tool(let tool): ToolView(model: model, tool: tool)
             }
         }
-        let page = host(content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).modifier(PanelText()))
-        page.autoresizingMask = [.width, .height]
-        // Not the games: leaving that tab ends one.
-        if tab != .rest { kept[tab] = page }
-        return page
+        let view = host(content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).modifier(PanelText()))
+        kept[page] = view
+        return view
     }
 
-    /// The old tab is gone at once, the new one rises into place.
-    func show(_ tab: Tab, moves: Bool) {
-        guard tab != self.tab else { return }
-        let isFirst = self.tab == nil, page = Self.page(tab, model)
-        self.tab = tab
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        subviews.forEach(fit)
+    }
+
+    /// Not to nothing while this has no size yet, texts would lose their place.
+    private func fit(_ page: NSView) { if !bounds.isEmpty { page.frame = bounds } }
+
+    /// The old one is gone at once, the new one rises into place.
+    func show(_ next: Page, moves: Bool) {
+        guard next != shown else { return }
+        let isFirst = shown == nil, page = Self.view(next, model)
+        shown = next
         subviews.forEach { $0.removeFromSuperview() }
-        page.frame = bounds
+        fit(page)
         addSubview(page)
         guard !isFirst else { return }
         let fade = CABasicAnimation(keyPath: "opacity"), rise = CABasicAnimation(keyPath: "transform.translation.y")
@@ -230,13 +275,21 @@ private struct QuackMenu: View {
 struct PillButton: ButtonStyle {
     var prominent = false
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        configuration.label.modifier(Pill(prominent: prominent)).opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+struct Pill: ViewModifier {
+    let prominent: Bool
+    @Environment(\.isEnabled) private var isEnabled
+    func body(content: Content) -> some View {
+        content
+            .opacity(isEnabled ? 1 : 0.5)
             .font(.system(size: 12, weight: .semibold))
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .foregroundStyle(prominent ? .black : .white)
-            .background(prominent ? Color.white : Color.white.opacity(0.14), in: Capsule())
-            .opacity(configuration.isPressed ? 0.6 : 1)
+            .background(.white.opacity(prominent ? isEnabled ? 1 : 0.4 : 0.14), in: Capsule())
     }
 }
 
@@ -247,14 +300,51 @@ private struct HomeView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 28) {
-            HomeClock().frame(width: 156, alignment: .leading)
-            NowPlayingView(player: model.nowPlaying).frame(width: 176, alignment: .leading)
+            VStack(alignment: .leading, spacing: 10) {
+                HomeClock()
+                WeatherView(weather: model.weather)
+            }
+            .frame(width: 156, alignment: .leading)
+            VStack(alignment: .leading, spacing: 10) {
+                Greeting(model: model)
+                NowPlayingView(player: model.nowPlaying)
+            }
+            .frame(width: 176, alignment: .leading)
             TodoView(todos: model.todos)
         }
         .padding(.top, 4)
         .padding(.bottom, 32) // Leaves the snow to the cub.
         .overlay(alignment: .bottom) { PetView(mood: .stroll, pixel: 2).offset(y: 9) }
     }
+}
+
+private struct Greeting: View {
+    @ObservedObject var model: NotchModel
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            Text(DayWords.greeting(hour: Calendar.current.component(.hour, from: context.date), name: model.name)).font(.system(size: 15, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+}
+
+enum DayWords {
+    static func greeting(hour: Int, name: String) -> String {
+        let words = switch hour {
+        case 5..<12: "Good morning"
+        case 12..<18: "Good afternoon"
+        case 18..<23: "Good evening"
+        default: "Good night"
+        }
+        return name.isEmpty ? words : "\(words), \(name)"
+    }
+
+    private static let quotes = [
+        ("Drop by drop, a lake is made", "Uzbek proverb"), ("Fortune favors the bold", "Virgil"), ("Make haste slowly", "Augustus"),
+        ("The sun is new each day", "Heraclitus"), ("Measure seven times, cut once", "Uzbek proverb"), ("I dwell in Possibility", "Emily Dickinson"),
+        ("No great thing is created suddenly", "Epictetus"), ("Well begun is half done", "Aristotle"), ("Little by little, one goes far", "Proverb"),
+        ("A journey of a thousand miles begins with one step", "Laozi"), ("Simplify, simplify", "Henry David Thoreau"),
+    ]
+    static func quote(day: Int) -> (words: String, who: String) { quotes[day % quotes.count] }
 }
 
 private struct HomeClock: View {
@@ -279,7 +369,7 @@ private struct NowPlayingView: View {
     @ObservedObject var player: NowPlaying
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             if let track = player.track {
                 HStack(spacing: 11) {
                     Artwork(player: player, size: 48)
@@ -291,7 +381,11 @@ private struct NowPlayingView: View {
                 }
                 PlayerButtons(player: player).frame(maxWidth: .infinity)
             } else {
-                Text("Nothing is playing").foregroundStyle(.white.opacity(0.7))
+                let quote = DayWords.quote(day: Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("“\(quote.words).”").font(.system(size: 12, weight: .medium)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(quote.who).font(.system(size: 11)).foregroundStyle(.white.opacity(0.7))
+                }
                 StartButton(player: player)
             }
         }
@@ -329,7 +423,7 @@ private struct MiniPlayer: View {
                 if !compact {
                     Artwork(player: player, size: 20).padding(.trailing, 7)
                     Text(track.title ?? "").font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                        .frame(maxWidth: 130, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+                        .frame(maxWidth: 96, alignment: .leading).fixedSize(horizontal: true, vertical: false)
                 }
                 IconButton("Previous", icon: "backward.fill") { player.send(.previous) }
                 IconButton(track.isPlaying ? "Pause" : "Play", icon: track.isPlaying ? "pause.fill" : "play.fill") { player.send(.toggle) }
@@ -385,21 +479,20 @@ private struct TodoView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Choices(values: TodoStore.lists, chosen: $todos.list) { $0 }.padding(.leading, -10).padding(.top, -3)
             HStack {
-                Text("To-do").font(.system(size: 15, weight: .bold))
-                Spacer()
-                if todos.items.contains(where: \.done) {
-                    Button("Clear done") { todos.items.removeAll(where: \.done) }
+                TextField("Add a task", text: $draft)
+                    .textFieldStyle(.plain)
+                    .onSubmit { todos.add(draft); draft = "" }
+                if todos.items.contains(where: { $0.done && todos.isShown($0) }) {
+                    Button("Clear done") { todos.clearDone() }
                         .buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.ice)
                 }
             }
-            TextField("Add a task", text: $draft)
-                .textFieldStyle(.plain)
-                .onSubmit { todos.add(draft); draft = "" }
             ScrollView {
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach($todos.items) { $todo in
-                        Button { todo.done.toggle() } label: {
+                        if todos.isShown(todo) { Button { todo.done.toggle() } label: {
                             HStack(spacing: 7) {
                                 Image(systemName: todo.done ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(todo.done ? Color.ice : .secondary)
@@ -409,7 +502,7 @@ private struct TodoView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityValue(todo.done ? "Done" : "Not done")
+                        .accessibilityValue(todo.done ? "Done" : "Not done") }
                     }
                 }
             }
@@ -420,6 +513,7 @@ private struct TodoView: View {
 // MARK: - Music
 
 private struct MusicView: View {
+    @ObservedObject var model: NotchModel
     @ObservedObject var player: NowPlaying
 
     var body: some View {
@@ -427,7 +521,11 @@ private struct MusicView: View {
             HStack(spacing: 20) {
                 Artwork(player: player, size: 136).shadow(color: .black.opacity(0.4), radius: 10, y: 4)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(track.title ?? "").font(.system(size: 20, weight: .bold))
+                    HStack(spacing: 16) {
+                        Text(track.title ?? "").font(.system(size: 20, weight: .bold))
+                        Spacer(minLength: 0)
+                        MacVolume(mixer: model.mixer).frame(width: 130)
+                    }
                     Text(track.artist ?? "").fontWeight(.medium).foregroundStyle(.white.opacity(0.85))
                     Text(track.album ?? "").font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
                     Spacer(minLength: 0)
@@ -436,14 +534,32 @@ private struct MusicView: View {
                             SeekBar(position: track.position(at: context.date), duration: duration) { player.seek(to: $0) }
                         }
                     }
-                    HStack {
-                        PlayerButtons(player: player)
-                        Spacer()
+                    HStack(spacing: 4) {
+                        PlayerButtons(player: player).padding(.leading, -8)
+                        if let shuffle = track.shuffle {
+                            IconButton("Shuffle", icon: "shuffle", active: shuffle != .off) { player.change(.shuffle) }.accessibilityValue(shuffle == .off ? "Off" : "On")
+                        }
+                        if let loop = track.loop {
+                            IconButton("Repeat", icon: loop == .one ? "repeat.1" : "repeat", active: loop != .off) { player.change(.loop) }.accessibilityValue(loop == .off ? "Off" : loop == .one ? "One song" : "All")
+                        }
+                        if let liked = track.liked {
+                            IconButton(liked ? "You like this song" : "Like", icon: liked ? "heart.fill" : "heart", active: liked) { player.change(.like) }
+                        }
+                        Spacer(minLength: 0)
                         shortcutSwitch
-                        Button("Show Player") { player.openPlayer() }.buttonStyle(PillButton())
+                        Button("Player") { player.openPlayer() }.buttonStyle(PillButton()).fixedSize().help("Show the app that plays this")
                     }
                 }
                 .lineLimit(1)
+            }
+            .task(id: "\(model.shows(.music)) \(track.title ?? "")") {
+                guard model.shows(.music) else { return }
+                await model.mixer.refreshMain()
+                // A page shows a new song's heart a moment after its name.
+                for wait in [0, 1.5] {
+                    try? await Task.sleep(for: .seconds(wait))
+                    if !Task.isCancelled { await player.readOptions() }
+                }
             }
         } else {
             VStack(spacing: 0) {
@@ -470,6 +586,13 @@ private struct MusicView: View {
     }
 }
 
+private struct MacVolume: View {
+    @ObservedObject var mixer: Mixer
+    var body: some View {
+        if let main = mixer.main { VolumeSlider(volume: main, set: mixer.setMain) }
+    }
+}
+
 private struct SeekBar: View {
     let position: Double, duration: Double
     let seek: (Double) -> Void
@@ -479,23 +602,9 @@ private struct SeekBar: View {
         let shown = dragged ?? position
         HStack(spacing: 10) {
             Text(clockText(shown.rounded(.down)))
-            GeometryReader { area in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.2))
-                    Capsule().fill(.white).frame(width: max(6, area.size.width * shown / duration))
-                }
-                .frame(height: dragged == nil ? 5 : 8)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0)
-                    .onChanged { dragged = min(max($0.location.x / area.size.width, 0), 1) * duration }
-                    .onEnded { _ in
-                        if let dragged { seek(dragged) }
-                        dragged = nil
-                    })
-            }
-            .accessibilityRepresentation {
-                Slider(value: Binding(get: { shown }, set: seek), in: 0...duration) { Text("Position") }
+            DragBar(title: "Position", value: shown / duration) { share, isOver in
+                dragged = isOver ? nil : share * duration
+                if isOver { seek(share * duration) }
             }
             Text(clockText(duration.rounded(.down)))
         }
@@ -508,6 +617,7 @@ private struct SeekBar: View {
 // MARK: - Shelf
 
 private struct ShelfView: View {
+    let model: NotchModel
     @ObservedObject var shelf: ShelfStore
 
     var body: some View {
@@ -521,14 +631,54 @@ private struct ShelfView: View {
                     }
                 }
                 Spacer(minLength: 0)
-                HStack {
+                HStack(spacing: 8) {
                     Text("^[\(shelf.files.count) item](inflect: true)").foregroundStyle(.secondary)
                     Spacer()
+                    Button("AirDrop") { share { NSSharingService(named: .sendViaAirDrop)?.perform(withItems: shelf.files); _ = $0 } }.buttonStyle(PillButton())
+                    Button("Share") { share { NSSharingServicePicker(items: shelf.files).show(relativeTo: .zero, of: $0, preferredEdge: .minY) } }.buttonStyle(PillButton())
                     Button("Clear") { shelf.clear() }.buttonStyle(PillButton())
+                    Text("Drag all").modifier(Pill(prominent: true)).overlay { DragAll(files: shelf.files) }
+                        .help("Drag this to take every file at once").accessibilityHidden(true) // VoiceOver has Share.
                 }
                 .padding(.bottom, 8) // above the snow
             }
         }
+    }
+}
+
+extension ShelfView {
+    /// What macOS shows for it lies outside the notch, which stays open until a click in another app.
+    private func share(_ show: (NSView) -> Void) {
+        guard let view = NSApp.currentEvent?.window?.contentView else { return }
+        model.holdsOpen = true
+        let point = view.convert(NSApp.currentEvent!.locationInWindow, from: nil), spot = NSView(frame: CGRect(origin: point, size: CGSize(width: 1, height: 1)))
+        view.addSubview(spot)
+        show(spot)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { spot.removeFromSuperview() }
+    }
+}
+
+/// SwiftUI can drag only one thing at a time.
+private struct DragAll: NSViewRepresentable {
+    let files: [URL]
+    func makeNSView(context: Context) -> DragView { DragView() }
+    func updateNSView(_ view: DragView, context: Context) { view.files = files }
+
+    final class DragView: NSView, NSDraggingSource {
+        var files: [URL] = []
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {}
+        override func mouseDragged(with event: NSEvent) {
+            let start = convert(event.locationInWindow, from: nil)
+            let items = files.enumerated().map { n, file in
+                let item = NSDraggingItem(pasteboardWriter: file as NSURL), shift = CGFloat(min(n, 4)) * 5
+                item.setDraggingFrame(CGRect(x: start.x - 24 + shift, y: start.y - 24 - shift, width: 48, height: 48), contents: NSWorkspace.shared.icon(forFile: file.path))
+                return item
+            }
+            if !items.isEmpty { beginDraggingSession(with: items, event: event, source: self) }
+        }
+        // A copy, as when one file is dragged out: the shelf holds links, and a move would take the files from their folder.
+        func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .copy }
     }
 }
 
@@ -570,7 +720,7 @@ private struct ClipboardView: View {
 
     var body: some View {
         if clipboard.items.isEmpty {
-            EmptyHint(text: "Text you copy shows up here until you quit Kertik")
+            EmptyHint(text: "Text you copy shows up here until you quit Kertik, and what you pin stays")
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -578,31 +728,41 @@ private struct ClipboardView: View {
                     TextField("Search", text: $search).textFieldStyle(.plain)
                     Button("Clear") { clipboard.clear() }.buttonStyle(PillButton())
                 }
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 5) {
-                        ForEach(clipboard.items.filter { search.isEmpty || $0.text.localizedCaseInsensitiveContains(search) }) { row($0) }
-                    }
+                let found = clipboard.items.filter { search.isEmpty || $0.text.localizedCaseInsensitiveContains(search) }
+                if found.isEmpty {
+                    Text("Nothing you copied has “\(search)” in it").lineLimit(1).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 5) { ForEach(found) { row($0) } }
+                }
+                .frame(maxHeight: found.isEmpty ? 0 : nil)
             }
         }
     }
 
     private func row(_ item: ClipboardStore.Item) -> some View {
-        Button {
-            clipboard.copy(item)
-            copied = item.id
-        } label: {
-            HStack {
-                Text(item.text.prefix(200).split(whereSeparator: \.isWhitespace).joined(separator: " ")).lineLimit(1)
-                Spacer()
-                if copied == item.id { Text("Copied").foregroundStyle(Color.ice) }
+        HStack(spacing: 0) {
+            Button {
+                clipboard.copy(item)
+                copied = item.id
+            } label: {
+                HStack {
+                    Text(item.text.prefix(200).split(whereSeparator: \.isWhitespace).joined(separator: " ")).lineLimit(1)
+                    Spacer()
+                    Text(copied == item.id ? "Copied" : appName(item) ?? "").font(.system(size: 11)).foregroundStyle(copied == item.id ? Color.ice : .white.opacity(0.6)).fixedSize()
+                }
+                .padding(.vertical, 6)
+                .padding(.leading, 10)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 6)
-            .padding(.horizontal, 10)
-            .card(radius: 9)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            IconButton(item.isPinned ? "Unpin" : "Pin. Pinned text stays on this Mac after Kertik quits", icon: item.isPinned ? "pin.fill" : "pin", active: item.isPinned, highlighted: false) { clipboard.togglePin(item) }
         }
-        .buttonStyle(.plain)
+        .card(item.isPinned ? 0.14 : 0.08, radius: 9)
+    }
+
+    private func appName(_ item: ClipboardStore.Item) -> String? {
+        item.app.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }?.deletingPathExtension().lastPathComponent
     }
 }
 
@@ -612,42 +772,104 @@ private struct TimerView: View {
     @ObservedObject var timer: TimerStore
 
     var body: some View {
-        let active = timer.remaining > 0
+        let stopwatch = timer.mode == .stopwatch
         HStack(spacing: 24) {
             ZStack {
                 Circle().stroke(.white.opacity(0.12), lineWidth: 7)
                 Circle()
-                    .trim(from: 0, to: active ? timer.remaining / timer.total : 1)
+                    .trim(from: 0, to: stopwatch ? timer.seconds.truncatingRemainder(dividingBy: 60) / 60 : timer.isActive ? timer.seconds / timer.total : 1)
                     .stroke(iceGradient, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                PetView(mood: timer.isRunning ? .run : .calm, pixel: 3)
+                PetView(mood: timer.isBreak ? .sleep : timer.isRunning ? .run : .calm, pixel: 3)
             }
             .padding(3.5)
             .frame(width: 120, height: 120)
             VStack(alignment: .leading, spacing: 12) {
-                PixelTime(text: clockText(active ? timer.remaining : TimeInterval(timer.minutes * 60)), pixel: 6).padding(.bottom, 4)
+                Group {
+                    if timer.isActive { Text(state).fontWeight(.semibold).foregroundStyle(.white.opacity(0.7)) } else { modes }
+                }
+                .frame(height: 24)
+                PixelTime(text: timer.text, pixel: 6).padding(.bottom, 4)
                 HStack(spacing: 8) {
-                    if active {
+                    if timer.isActive {
                         Button(timer.isRunning ? "Pause" : "Resume") { timer.isRunning ? timer.pause() : timer.resume() }
                             .buttonStyle(PillButton(prominent: true))
-                        Button("Cancel") { timer.cancel() }.buttonStyle(PillButton())
+                        Button(timer.isBreak ? "Skip break" : stopwatch ? "Reset" : "Cancel") { timer.isBreak ? timer.endBreak() : timer.cancel() }
+                            .buttonStyle(PillButton())
                     } else {
                         Button("Start") { timer.start() }.buttonStyle(PillButton(prominent: true))
-                        ForEach([5, 10, 25, 45], id: \.self) { minutes in
-                            Button("\(minutes) min") { timer.minutes = minutes }
-                                .buttonStyle(PillButton())
-                                .overlay { if timer.minutes == minutes { Capsule().stroke(Color.ice, lineWidth: 1.5) } }
-                                .accessibilityAddTraits(timer.minutes == minutes ? .isSelected : [])
+                        if timer.mode == .timer {
+                            ForEach([5, 10, 25, 45], id: \.self) { minutes in
+                                Button("\(minutes) min") { timer.minutes = minutes }
+                                    .buttonStyle(PillButton())
+                                    .overlay { if timer.minutes == minutes { Capsule().stroke(Color.ice, lineWidth: 1.5) } }
+                                    .accessibilityAddTraits(timer.minutes == minutes ? .isSelected : [])
+                            }
+                        } else if timer.mode == .pomodoro {
+                            Text("\(phase), then a \(timer.round == TimerStore.rounds ? "15" : "5") minute break").foregroundStyle(.white.opacity(0.7))
                         }
                     }
                 }
             }
+            .frame(width: 350, alignment: .leading) // The same in every mode, so that nothing moves aside.
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+
+    private var modes: some View {
+        HStack(spacing: 2) {
+            ForEach(TimerStore.Mode.allCases, id: \.self) { mode in
+                let active = timer.mode == mode
+                Button { timer.mode = mode } label: {
+                    Text(mode.rawValue).font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 10).frame(height: 24)
+                        .card(active ? 0.18 : 0, radius: 8)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white.opacity(active ? 1 : 0.6))
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .padding(.leading, -10) // Its words line up with the time below.
+    }
+
+    private var phase: String { timer.isBreak ? timer.round == TimerStore.rounds ? "Long break" : "Break" : "Focus \(timer.round) of \(TimerStore.rounds)" }
+    private var state: String {
+        let name = timer.mode == .pomodoro ? phase : timer.mode.rawValue
+        return !timer.isRunning ? "\(name), paused" : timer.mode == .stopwatch ? name : "\(name) until \(timer.zero.formatted(date: .omitted, time: .shortened))"
+    }
 }
 
-private struct EmptyHint: View {
+/// A bar to drag anywhere, thicker meanwhile.
+struct DragBar: View {
+    let title: String
+    /// From 0 to 1.
+    let value: Double
+    var fill = AnyShapeStyle(.white)
+    let change: (Double, _ isOver: Bool) -> Void
+    @State private var dragging = false
+
+    var body: some View {
+        GeometryReader { area in
+            let share = { (x: CGFloat) in min(max(Double(x / area.size.width), 0), 1) }
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.2))
+                Capsule().fill(fill).frame(width: max(6, area.size.width * min(max(value, 0), 1)))
+            }
+            .frame(height: dragging ? 8 : 5)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { (dragging, _) = (true, change(share($0.location.x), false)) }
+                .onEnded { (dragging, _) = (false, change(share($0.location.x), true)) })
+        }
+        .frame(height: 16)
+        .accessibilityRepresentation { Slider(value: Binding(get: { value }, set: { change($0, true) }), in: 0...1) { Text(title) } }
+    }
+}
+
+struct EmptyHint: View {
     let text: String
     var body: some View {
         VStack(spacing: 12) {

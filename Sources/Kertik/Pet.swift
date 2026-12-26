@@ -6,10 +6,11 @@ struct PetView: View {
 
     var mood = Mood.calm
     var pixel: CGFloat = 1
+    var facesLeft = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        PetLayer(mood: mood, pixel: pixel, still: reduceMotion)
+        PetLayer(mood: mood, pixel: pixel, facesLeft: facesLeft, still: reduceMotion)
             // A strolling cub walks the whole width it is given.
             .frame(width: mood == .stroll ? nil : CGFloat(PetArt.columns) * pixel, height: CGFloat(PetArt.rows) * pixel)
             .accessibilityHidden(true)
@@ -19,17 +20,17 @@ struct PetView: View {
 /// Swaps ready-made pictures in a layer: the cub moves all day, and a SwiftUI TimelineView with a Canvas
 /// used about 8% of a processor core for that.
 private struct PetLayer: NSViewRepresentable {
-    let mood: PetView.Mood, pixel: CGFloat, still: Bool
+    let mood: PetView.Mood, pixel: CGFloat, facesLeft: Bool, still: Bool
 
     func makeNSView(context: Context) -> PetLayerView { PetLayerView() }
     func updateNSView(_ view: PetLayerView, context: Context) {
-        (view.mood, view.pixel, view.still) = (mood, pixel, still)
+        (view.mood, view.pixel, view.facesLeft, view.still) = (mood, pixel, facesLeft, still)
         view.tick()
     }
 }
 
 final class PetLayerView: NSView {
-    var mood = PetView.Mood.calm, pixel: CGFloat = 1, still = false
+    var mood = PetView.Mood.calm, pixel: CGFloat = 1, facesLeft = false, still = false
     private let sprite = CALayer()
     private var ticker: Timer?
     private var shown: (pose: Pose, frame: CGRect)?
@@ -55,6 +56,7 @@ final class PetLayerView: NSView {
     func tick() {
         var pose = still ? Pose() : Pose(mood, frame: Int(Date().timeIntervalSinceReferenceDate / Pose.frameTime))
         let size = CGSize(width: CGFloat(PetArt.columns) * pixel, height: CGFloat(PetArt.rows) * pixel)
+        if facesLeft { pose.flipped.toggle() }
         // Whole pixels only, or the art blurs.
         let x = (pose.x * max(0, bounds.width - size.width) / pixel).rounded() * pixel
         pose.x = 0
@@ -178,6 +180,7 @@ enum PetArt {
         "f": 0xFF9A62FF, "e": 0xFFD3AEFF, // fish
         "g": 0xBFE3FFFF, "h": 0x78B4E8FF, // ice; its gills too
         "m": 0x4F9C86FF, "n": 0x2F6E66FF, // pine
+        "y": 0xFFD76AFF, "a": 0xE0A03CFF, "l": 0xB8A8FFFF, // gold, its shade, and lavender, for the tools
     ]
 
     static func head(_ eyes: Pose.Eyes) -> [String] {

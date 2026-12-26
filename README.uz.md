@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="docs/hero.png" width="900" alt="Ekran tepasida ochilgan Kertik: piksel soat, qo'shiq, ishlar ro'yxati va tonggi vodiyda yurgan qoplon bolasi">
+  <img src="docs/hero.png" width="900" alt="Ekran tepasida ochilgan Kertik: piksel soat, ob-havo, qo'shiq, ishlar ro'yxati va tonggi vodiyda yurgan qoplon bolasi">
 </p>
 
 <h1 align="center">Kertik</h1>
 
 <p align="center">
   <b>Mac kertigidagi kichkina qorli vodiy.</b><br>
-  Claude limitlari, musiqa, fayllar, taymer va kichik o'yin bir qarashda. Mac'ingizda notch yo'qmi? Kertik o'zi chizib beradi.
+  Claude limitlari, musiqa, fayllar, o'nta kichik vosita va yettita o'yin bir qarashda. Mac'ingizda notch yo'qmi? Kertik o'zi chizib beradi.
 </p>
 
 <p align="center">
@@ -35,7 +35,7 @@ git clone https://github.com/green-thunder/kertik.git && cd kertik
 ./build.sh && ./install.sh
 ```
 
-Dastur shu Mac uchun yig'iladi, tekshiriladi, `~/Applications` ga qo'yiladi va Mac yonganda o'zi ochiladi. O'chirish uchun avval notch ichidan Kertik'ni yoping, keyin:
+Dastur shu Mac uchun yig'iladi, tekshiriladi, `~/Applications` ga qo'yiladi va Mac yonganda o'zi ochiladi. O'chirish uchun avval Kertik sozlamalarida (tishli g'ildirak) Quit Kertik'ni bosing, keyin:
 
 ```bash
 launchctl bootout gui/$(id -u)/app.kertik.Kertik; rm -rf ~/Applications/Kertik.app ~/Library/LaunchAgents/app.kertik.Kertik.plist
@@ -53,9 +53,30 @@ Bu bo'limga [ccs](https://github.com/green-thunder/claude-code-account-switcher)
 
 ### Musiqa, qaysi pleyerda bo'lsa ham
 
-<img src="docs/music.png" alt="Musiqa bo'limi: muqova, qo'shiq nomi, vaqt chizig'i va pleyer tugmalari">
+<img src="docs/music.png" alt="Musiqa bo'limi: muqova, qo'shiq nomi, vaqt chizig'i, aralashtirish, takrorlash va yoqtirish tugmalari, Mac ovozi">
 
-Mac nima chalayotgan bo'lsa, o'sha: dasturda ham, brauzerda ham. Tugmalar yopiq notchda ham turadi, <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd> bilan <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> esa istalgan dasturdan oldingi qo'shiqqa o'tkazadi, to'xtatadi va keyingisiga o'tkazadi. Spotify dasturi yo'qmi? Kertik'ning Spotify oynasida hisobingizga bir marta kirasiz. Keyin notchdagi <b>Play Spotify</b> oxirgi qo'shiqni oyna ham, brauzer ham ochmasdan davom ettiradi.
+Mac nima chalayotgan bo'lsa, o'sha: dasturda ham, brauzerda ham. Aralashtirish, takrorlash va yoqtirish tugmalari pleyerda bor bo'lsa chiqadi. Tugmalar yopiq notchda ham turadi, <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd> bilan <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> esa istalgan dasturdan oldingi qo'shiqqa o'tkazadi, to'xtatadi va keyingisiga o'tkazadi. Spotify dasturi yo'qmi? Kertik'ning Spotify oynasida hisobingizga bir marta kirasiz. Keyin notchdagi <b>Play Spotify</b> oxirgi qo'shiqni oyna ham, brauzer ham ochmasdan davom ettiradi.
+
+### O'nta kichik vosita
+
+<img src="docs/tools.png" alt="Vositalar bo'limi: valyuta, jahon vaqti, kalkulyator, rang, sanoq, telesuflyor, oyna, ovoz, kompyuter holati va ekran vaqti">
+
+Har bir katakning o'zida ma'lumot bor: bugungi dollar kursi, qolgan kunlar, ekran vaqti. Bittasini ochsangiz, qolganlari tepadagi qatorda bir bosishda turadi.
+
+| World clock | Countdown |
+|---|---|
+| <img src="docs/world.png" alt="Oltita shahar, har biri o'z osmoni ostida, pastda kun chizg'ichi va ustida yurayotgan qoplon bolasi"> | <img src="docs/countdown.png" alt="Yangi yilgacha qolgan kunlar, bayroqcha tomon yurayotgan qoplon bolasi va yana uchta kutilayotgan kun"> |
+
+- **Currency:** yettitagacha valyuta yonma-yon, O'zbekiston Markaziy banki kursi bo'yicha.
+- **World clock:** har bir shahar o'z osmoni ostida. Kunni surib, hamma uyg'oq bo'ladigan soatni topasiz.
+- **Calculator:** ifodani to'liq yozasiz, oxirgi hisoblar saqlanib turadi.
+- **Color:** ekrandagi istalgan rangni oling, HEX, RGB yoki HSL ko'rinishida nusxalang.
+- **Countdown:** kutayotgan kuningizga necha kun qolgani.
+- **Teleprompter:** nutqingiz kamera tagida o'zingiz tanlagan tezlikda yuradi.
+- **Mirror:** qo'ng'iroqdan oldin o'zingizga bir qarab olasiz.
+- **Sound:** har bir dasturga alohida ovoz balandligi. macOS 14.2 kerak.
+- **Stats:** protsessor, grafika, xotira, disk, tarmoq, batareya va quloqchin zaryadi.
+- **Screen time:** kuningiz qaysi dasturlarga ketgani.
 
 ### Touch Bar, agar Mac'ingizda bo'lsa
 
@@ -65,38 +86,49 @@ Control Strip'dagi kichik tugma doim 5 soatlik sarfni ko'rsatadi. Bossangiz hiso
 
 ### Dam olish
 
-| Snow run | Breathe |
-|---|---|
-| <img src="docs/snow-run.png" alt="Qoplon bolasi archadan sakrayapti"> | <img src="docs/breathe.png" alt="Nafas mashqi: kattalashib kichrayadigan doira va sanoq"> |
+<img src="docs/break.png" alt="Dam olish bo'limi: qoplon bolasining to'qligi, kayfiyati va kuchi, yonida yettita o'yin va nafas mashqi">
 
-Archalardan sakrang, baliq tuting yoki uch xil nafas mashqidan biri bilan bir daqiqa tinchlaning.
+Qoplon bolasi och qoladi, zerikadi, charchaydi. Ovqat bering, kalava otib o'ynang, dam oldiring. Ovqatni o'yinlar va oxirigacha yetkazilgan pomodoro bilan topasiz.
+
+| 2048 | Breathe |
+|---|---|
+| <img src="docs/2048.png" alt="Notch ichida 2048 o'yini"> | <img src="docs/breathe.png" alt="Nafas mashqi: kattalashib kichrayadigan doira va sanoq"> |
+
+Snow run, Fish catch, 2048, Blocks, Minesweeper, Typing va Darts, yoki uch xil nafas mashqidan biri bilan bir daqiqa tinchlanish. 2048, Blocks va Minesweeper'da notchni o'rtada yopsangiz, o'yin sizni kutib turadi.
 
 ### Mayda, lekin foydali
 
-- **Home:** piksel soat, qo'shiq va ishlar ro'yxati.
-- **Shelf:** faylni notchga tashlab qo'ying, kerak bo'lganda sudrab oling.
-- **Clipboard:** oxirgi 50 ta nusxalangan matn.
-- **Timer:** vaqt tugaguncha qoplon bolasi yuguradi.
+- **Home:** piksel soat, ob-havo, qo'shiq va uchta ishlar ro'yxati.
+- **Shelf:** faylni notchga tashlab qo'ying, keyin sudrab oling, ulashing yoki AirDrop orqali yuboring.
+- **Clipboard:** oxirgi 50 ta nusxalangan matn, qidiruvi bilan. Har kuni kerak bo'ladiganini qadab qo'ying.
+- **Timer:** taymer, pomodoro va sekundomer. Vaqt tugaguncha qoplon bolasi yuguradi.
+- **O'zingizga moslang:** bo'limlar tepada, pastda yoki chapda, istagan tartibda va faqat keraklilari.
 - **Vaqtga qarab o'zgaradigan vodiy:** tong, kun, shom va tun soatingizga ergashadi.
 - **O'rdak:** har bir tugma bosilganda g'aqillashi mumkin. Karnay tugmasidan pasaytirasiz yoki o'chirasiz.
 
 <h2 id="maxfiylik">Maxfiylik</h2>
 
 - Ro'yxatdan o'tish ham, kuzatuv ham, bizning server ham yo'q.
-- Nusxalangan matn faqat xotirada turadi, parol dasturlari maxfiy deb belgilagani olinmaydi.
+- Nusxalangan matn faqat xotirada turadi. Faqat qadaganingiz shu Mac'da saqlanadi. Parol dasturlari maxfiy deb belgilagani olinmaydi.
+- Ekran vaqtini Kertik o'zi sanaydi, u shu Mac'da qoladi.
+- Kamera faqat Mirror ochiq paytda yonadi. Dastur ovozi faqat siz uning balandligini o'zgartirganda Kertik orqali o'tadi. Ikkisi ham yozib olinmaydi va hech qayerga yuborilmaydi.
 - O'rdak tugma necha marta bosilganini sanaydi, qaysi tugmaligini o'qimaydi.
 - Claude hisoblari `ccs` bilan Keychain'da turadi, Kertik ularga tegmaydi.
 - Pleyer muqova bermasa, Kertik uni Apple'ning iTunes qidiruvidan so'raydi. Faqat qo'shiq va ijrochi nomi yuboriladi.
+- Ob-havo Open-Meteo'dan olinadi, unga siz tanlagan shahar nomi va joylashuvi ketadi (boshida bu vaqt mintaqangiz nomidagi shahar). Kurslar cbu.uz'dan olinadi, unga hech narsa ketmaydi. Ikkisi ham faqat siz qarab turganda so'raladi.
 
 <h2 id="bilib-qoying">Bilib qo'ying</h2>
 
 - **Yengil:** yopiq turganda bitta protsessor yadrosining 1% ga yaqini va 40 MB xotira (2018-yilgi MacBook Pro'da o'lchangan).
 - **Reduce Motion** yoqilgan bo'lsa, qor va qoplon bolasi qimirlamaydi.
 - **Buyruqlar:** `~/Applications/Kertik.app/Contents/MacOS/Kertik --status` raqamlar va qo'shiqni JSON ko'rinishida beradi, `--player previous|toggle|next` musiqani boshqaradi.
+- **Ruxsatlar:** Mirror birinchi ochilganda kamera, dastur ovozi birinchi o'zgartirilganda tizim ovozi uchun ruxsat so'raladi. Yangilanishdan keyin macOS qayta so'rashi mumkin.
 - **Yopiq macOS chaqiruvlari:** pleyer va Touch Bar uchun macOS'da ochiq yo'l yo'q. Keyingi macOS bu ikkisini buzishi mumkin.
 - **Bitta Intel Mac'da** (macOS 15, haqiqiy notch yo'q) sinalgan. Apple silicon va haqiqiy notch uchun ham yozilgan, lekin ularda sinamaganman. Biror narsa noto'g'ri bo'lsa, [yozing](https://github.com/green-thunder/kertik/issues).
 
 ## Rahmat
+
+Ob-havo ma'lumoti: [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Kurslar: [O'zbekiston Markaziy banki](https://cbu.uz/).
 
 Halqalar g'oyasi Hamed Elfayome'ning [Claude-Usage-Tracker](https://github.com/hamed-elfayome/Claude-Usage-Tracker) loyihasidan. Kertik Anthropic, Apple yoki Spotify bilan bog'liq emas.
 

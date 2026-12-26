@@ -1,83 +1,86 @@
 import SwiftUI
 
-/// Something small for a pause: two games and breathing.
+/// Something small for a pause: the cub, games and breathing.
 struct BreakView: View {
     @ObservedObject var model: NotchModel
     @AppStorage("bestRun") private var bestRun = 0
     @AppStorage("bestFish") private var bestFish = 0
+    @AppStorage("best2048") private var best2048 = 0
+    @AppStorage("bestBlocks") private var bestBlocks = 0
+    @AppStorage("bestMines") private var bestMines = 0
+    @AppStorage("bestTyping") private var bestTyping = 0
+    @AppStorage("bestDarts") private var bestDarts = 0
 
     var body: some View {
         Group {
             switch model.activity {
-            case .run: GameView(model: model, best: $bestRun, hint: "Space or a click jumps", make: { RunGame(width: $0) }, onQuit: quit)
-            case .fish: GameView(model: model, best: $bestFish, hint: "The pointer or the arrow keys move the cub", make: { FishGame(width: $0) }, onQuit: quit)
-            case .breathe: BreatheView(onQuit: quit).onAppear { model.holdsOpen = true }
-            case nil: choices
+            case .run: GameView(best: $bestRun, hint: "Space or a click jumps", make: { RunGame(width: $0) }, onEnd: end, onStart: start, onQuit: quit)
+            case .fish: GameView(best: $bestFish, hint: "The pointer or the arrow keys move the cub", make: { FishGame(width: $0) }, onEnd: end, onStart: start, onQuit: quit)
+            case .merge: MergeView(onEnd: end, onStart: start, onQuit: quit)
+            case .blocks: BlocksView(onEnd: end, onStart: start, onQuit: quit)
+            case .mines: MinesView(onEnd: end, onStart: start, onQuit: quit)
+            case .typing: TypingView(onEnd: end, onStart: start, onQuit: quit)
+            case .darts: DartsView(onEnd: end, onStart: start, onQuit: quit)
+            case .breathe: BreatheView(onQuit: quit).onAppear(perform: start)
+            case nil:
+                HStack(spacing: 18) {
+                    CubCare(cub: model.cub).frame(width: 206)
+                    LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: 4), spacing: 8) {
+                        ForEach(Activity.allCases, id: \.self) { activity in
+                            Tile(title: activity.rawValue, icon: icon(activity), detail: detail(activity), height: 77) { model.activity = activity }
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, -8)
             }
         }
-        .onDisappear(perform: quit)
+        .onDisappear(perform: quit) // Also when the notch closes.
     }
 
+    /// While a game goes on the pointer may leave the notch.
+    private func start() { model.holdsOpen = true }
+    private func end() {
+        model.holdsOpen = false
+        model.cub.earn()
+    }
     private func quit() {
         model.activity = nil
         model.holdsOpen = false
     }
 
-    private var choices: some View {
-        HStack(spacing: 12) {
-            Choice(activity: .run, detail: bestRun > 0 ? "Best \(bestRun)" : "Jump over the pines", model: model) {
-                HStack(alignment: .bottom, spacing: 14) { PetView(mood: .run, pixel: 2); SpriteView(sprite: .pine(15)) }
-            }
-            Choice(activity: .fish, detail: bestFish > 0 ? "Best \(bestFish)" : "Mind the ice", model: model) {
-                HStack(alignment: .bottom, spacing: 10) { PetView(pixel: 2); SpriteView(sprite: .fish).padding(.bottom, 26) }
-            }
-            Choice(activity: .breathe, detail: "Slow down for a minute", model: model) { PetView(mood: .sleep, pixel: 2) }
+    private func icon(_ activity: Activity) -> String {
+        switch activity {
+        case .run: "hare"
+        case .fish: "fish"
+        case .merge: "square.grid.2x2"
+        case .blocks: "square.stack.3d.up"
+        case .mines: "flag"
+        case .typing: "keyboard"
+        case .darts: "target"
+        case .breathe: "wind"
         }
-        .padding(.horizontal, -8)
     }
-}
-
-/// A scene on the snow; a click starts it.
-private struct Choice<Scene: View>: View {
-    let activity: Activity, detail: String, model: NotchModel
-    @ViewBuilder let scene: Scene
-    @State private var hovering = false
-
-    var body: some View {
-        Button { model.activity = activity } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(activity.rawValue).font(.system(size: 17, weight: .bold))
-                Text(detail).font(.system(size: 12)).foregroundStyle(.white.opacity(0.7))
-                Spacer(minLength: 0)
-                scene.offset(y: 9)
-            }
-            .padding(.horizontal, 10).padding(.top, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background {
-                // Light from above on the one the pointer is at.
-                LinearGradient(colors: [.white.opacity(hovering ? 0.14 : 0), .clear], startPoint: .top, endPoint: .bottom)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .contentShape(Rectangle())
+    private func detail(_ activity: Activity) -> String {
+        let best = switch activity {
+        case .run: bestRun
+        case .fish: bestFish
+        case .merge: best2048
+        case .blocks: bestBlocks
+        case .mines: bestMines
+        case .typing: bestTyping
+        case .darts: bestDarts
+        case .breathe: 0
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-    }
-}
-
-private struct SpriteView: View {
-    let sprite: Sprite
-    var body: some View {
-        let picture = sprite.picture
-        Image(decorative: picture, scale: 1).interpolation(.none).resizable()
-            .frame(width: CGFloat(picture.width) * 2, height: CGFloat(picture.height) * 2)
+        if activity == .breathe { return "Slow down" }
+        if activity == .merge && MergeView.kept != nil || activity == .blocks && BlocksView.kept != nil || activity == .mines && MinesView.kept != nil { return "Go on" }
+        return best == 0 ? "No best yet" : "Best \(activity == .mines ? clockText(Double(best)) : "\(best)")"
     }
 }
 
 private struct GameView: View {
-    let model: NotchModel
     @Binding var best: Int
-    let hint: String, make: (Double) -> any Game, onQuit: () -> Void
+    let hint: String, make: (Double) -> any Game, onEnd: () -> Void, onStart: () -> Void, onQuit: () -> Void
     @State private var score = 0
     @State private var isOver = false
     @State private var round = 0
@@ -99,18 +102,18 @@ private struct GameView: View {
                     .frame(maxHeight: .infinity).padding(.bottom, 30)
             }
         }
-        .onAppear { model.holdsOpen = true }
+        .onAppear(perform: onStart)
     }
 
     private func start() {
         (score, isOver) = (0, false)
         round += 1
-        model.holdsOpen = true
+        onStart()
     }
     private func end() {
         best = max(best, score)
         isOver = true
-        model.holdsOpen = false
+        onEnd()
     }
 }
 

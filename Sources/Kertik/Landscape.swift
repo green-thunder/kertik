@@ -28,6 +28,27 @@ struct SkyColors: Equatable {
         default: night
         }
     }
+
+    private func lit(_ high: UInt32, _ low: UInt32) -> SkyColors {
+        SkyColors(high: high, low: low, rock: rock, rockShade: rockShade, cap: cap, hill: hill, pine: pine, snow: snow, snowEdge: snowEdge, stars: stars)
+    }
+
+    /// By the quarter of an hour since midnight: dawn, day, dusk and night flow into one another.
+    static let quarters: [SkyColors] = (0..<96).map { quarter in
+        let hour = Double(quarter) / 4
+        // Brighter than behind the whole panel, to tell day from night at a glance.
+        let (early, noon, late) = (dawn.lit(0x3B2A5E, 0xB5647F), day.lit(0x1D4F82, 0x4F8DB8), dusk.lit(0x47295A, 0xC96F55))
+        let turns: [(hour: Double, sky: SkyColors)] = [(0, night), (5, night), (6.5, early), (8.5, noon), (16.5, noon), (18.5, late), (20.5, night), (24, night)]
+        let next = turns.firstIndex { $0.hour > hour }!, (from, to) = (turns[next - 1], turns[next]), share = (hour - from.hour) / (to.hour - from.hour)
+        func mix(_ part: KeyPath<SkyColors, UInt32>) -> UInt32 {
+            [16, 8, 0].reduce(0) { color, bits in
+                let (a, b) = (Double(from.sky[keyPath: part] >> bits & 255), Double(to.sky[keyPath: part] >> bits & 255))
+                return color | UInt32(a + (b - a) * share) << bits
+            }
+        }
+        return SkyColors(high: mix(\.high), low: mix(\.low), rock: mix(\.rock), rockShade: mix(\.rockShade), cap: mix(\.cap), hill: mix(\.hill), pine: mix(\.pine),
+                         snow: mix(\.snow), snowEdge: mix(\.snowEdge), stars: from.sky.stars + (to.sky.stars - from.sky.stars) * Float(share))
+    }
 }
 
 /// The mountains behind the open notch. Every tab is a place along one range, and changing tabs travels there.
@@ -41,7 +62,7 @@ final class LandscapeView: NSView {
     private static let sinks: [CGFloat] = [72, 26, 0]
     /// After this many columns the snow on the ground repeats.
     static let groundPeriod = 320
-    private static let width = 700 + Int(steps[2]) * (Tab.allCases.count - 1)
+    private static let width = 800 + Int(steps[2]) * (Tab.allCases.count - 1)
 
     private let sky = CAGradientLayer(), cover = CALayer(), shade = CAGradientLayer(), stars = CALayer()
     private let root = CALayer(), ranges = steps.map { _ in CALayer() }
@@ -147,8 +168,8 @@ final class LandscapeView: NSView {
                 flakes[i].y -= flakes[i].speed
                 flakes[i].x += .random(in: -0.5...0.35)
                 if flakes[i].y < 0 { (flakes[i].x, flakes[i].y) = (.random(in: 0...width), height) }
-                // Faint up where the words are, clear in front of the mountains.
-                flakes[i].layer.opacity = Float(0.8 * (1 - flakes[i].y / height))
+                // Faint up where the words are, clear in front of the mountains. Where words are everywhere, only by the ground.
+                flakes[i].layer.opacity = Float(0.8 * pow(1 - flakes[i].y / height, isHigh ? 1 : 6))
                 flakes[i].layer.position = CGPoint(x: flakes[i].x.rounded() * Self.pixel, y: flakes[i].y.rounded() * Self.pixel)
             }
         }
@@ -156,7 +177,7 @@ final class LandscapeView: NSView {
 
     // MARK: Pictures, one pixel per pixel of the art
 
-    private static func draw(_ width: Int, _ height: Int, _ body: (CGContext) -> Void) -> CGImage {
+    static func draw(_ width: Int, _ height: Int, _ body: (CGContext) -> Void) -> CGImage {
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         body(context)
@@ -249,7 +270,7 @@ extension CGColor {
     }
 }
 
-private extension CGContext {
+extension CGContext {
     func fill(_ x: Int, _ y: Int, _ width: Int, _ height: Int, _ color: UInt32, alpha: CGFloat = 1) {
         setFillColor(.rgb(color, alpha: alpha))
         fill(CGRect(x: x, y: y, width: width, height: height))

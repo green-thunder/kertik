@@ -26,7 +26,7 @@ import SwiftUI
         inside.layer?.mask = outline
         inside.autoresizingMask = [.width, .height]
         addSubview(inside)
-        model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] in self?.show() }.store(in: &watches)
+        model.objectWillChange.merge(with: model.tools.objectWillChange).receive(on: DispatchQueue.main).sink { [weak self] in self?.show() }.store(in: &watches)
         model.nowPlaying.$artwork.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.paint() }.store(in: &watches)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -105,8 +105,8 @@ import SwiftUI
 
     private func paint() {
         landscape.show(.now, art: model.tab == .music ? model.nowPlaying.artwork : nil)
-        landscape.travel(to: NotchModel.tabs.firstIndex(of: model.tab) ?? 0,
-                         isHigh: model.tab == .home || model.tab == .rest && model.activity != .breathe, animated: moves && shown?.isOpen == true)
+        landscape.travel(to: model.tabs.firstIndex(of: model.tab) ?? 0,
+                         isHigh: model.tab == .home || model.tab == .rest && [.run, .fish].contains(model.activity), animated: moves && shown?.isOpen == true)
     }
 
     private func still(_ change: () -> Void) {

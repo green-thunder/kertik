@@ -10,6 +10,14 @@ struct Track: Decodable, Equatable {
     var rate: Double?
     var app: String?
     var art: Data?
+    /// Only from players that let others change these.
+    var shuffle: Shuffle?, loop: Loop?, liked: Bool?
+
+    /// As MediaRemote counts them.
+    enum Shuffle: Int, Decodable { case off = 1, albums, songs }
+    enum Loop: Int, Decodable { case off = 1, one, all }
+
+    mutating func take(_ options: (shuffle: Shuffle?, loop: Loop?, liked: Bool?)) { (shuffle, loop, liked) = options }
 
     var isPlaying: Bool { (rate ?? 0) > 0 }
 
@@ -23,6 +31,7 @@ struct Track: Decodable, Equatable {
 /// What the Mac is playing, in any app or browser tab, and the controls for it.
 @MainActor final class NowPlaying: ObservableObject {
     enum Command: Int { case toggle = 2, next = 4, previous = 5 }
+    enum Option: Int { case like = 21, loop = 25, shuffle = 26 }
 
     @Published private(set) var track: Track?
     @Published private(set) var artwork: NSImage?
@@ -112,6 +121,32 @@ struct Track: Decodable, Equatable {
     }
 
     func send(_ command: Command) { write("command \(command.rawValue)") }
+    /// Turns shuffle on or off, goes on to the next way of repeating, or says that the user likes the song.
+    func change(_ option: Option) {
+        guard var track else { return }
+        // Spotify's page tells macOS nothing about these.
+        if track.app == Bundle.main.bundleIdentifier {
+            Task {
+                await SpotifyWindow.shared.press(option)
+                await readOptions()
+            }
+            return
+        }
+        switch option {
+        case .shuffle: track.shuffle = track.shuffle == .off ? .songs : .off
+        case .loop: track.loop = track.loop == .off ? .all : track.loop == .all ? .one : .off
+        case .like: track.liked = true
+        }
+        write("command \(option.rawValue) \(option == .shuffle ? track.shuffle!.rawValue : option == .loop ? track.loop!.rawValue : 0)")
+        self.track = track
+    }
+
+    /// What Spotify's page says about its song, when it is the player.
+    func readOptions() async {
+        guard let song = track, song.app == Bundle.main.bundleIdentifier, let new = await SpotifyWindow.shared.options(), track?.title == song.title else { return }
+        track?.take(new)
+    }
+
     func seek(to seconds: Double) {
         write("seek \(seconds)")
         // Move the slider at once; the player confirms a moment later.
@@ -184,8 +219,9 @@ struct Track: Decodable, Equatable {
         // The same song reported again without its cover keeps the one it has.
         if otherSong || new?.art != nil && new?.art != track?.art { artwork = new?.art.flatMap(NSImage.init(data:)) }
         let wasPlaying = track?.isPlaying == true
-        let otherApp = new?.app != track?.app
+        let otherApp = new?.app != track?.app, before = track
         track = new
+        if new?.app == Bundle.main.bundleIdentifier, let before, !otherApp { track?.take((before.shuffle, before.loop, otherSong ? nil : before.liked)) }
         if otherApp { loadPlayerIcon() }
         if otherSong { findCover() }
         guard let new else { return showsControls = false }

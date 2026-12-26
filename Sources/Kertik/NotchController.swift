@@ -44,26 +44,33 @@ import SwiftUI
         // Next to a real notch the item is a small icon, which opens on a click like any other.
         item.onHover = { [weak self] in if self?.model.hasNotch == false { self?.hovered() } }
         for view in [content, item] {
+            view.takesFiles = { [weak self] in self?.model.tabs.contains(.shelf) == true }
             view.onDragEntered = { [weak self] in
                 self?.model.tab = .shelf
                 self?.open()
             }
             view.onDrop = { [weak self] in self?.model.shelf.add($0) }
         }
+        model.timer.onFocus = { [weak self] in self?.model.cub.earn() }
         model.timer.onFinish = { [weak self] in
             NSSound(named: "Glass")?.play()
-            self?.model.tab = .timer
+            if self?.model.tabs.contains(.timer) == true { self?.model.tab = .timer }
             self?.holdUntil = Date().addingTimeInterval(6)
             self?.open()
         }
 
-        model.timer.$remaining.map { $0 > 0 ? clockText($0) : nil }.removeDuplicates()
+        model.timer.objectWillChange.prepend(()).receive(on: DispatchQueue.main)
+            .map { [timer = model.timer] in timer.isActive ? timer.text : nil }.removeDuplicates()
             .combineLatest(model.nowPlaying.$showsControls.removeDuplicates())
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateItem() }
             .store(in: &cancellables)
-        model.$tab.removeDuplicates().dropFirst().receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.resizeForTab() }
+        // What the panel's height hangs on, or what the open tab shows.
+        model.$tab.map { _ in }.merge(with: model.$activity.map { _ in }, model.tools.$open.map { _ in }, model.$tabPlace.map { _ in }).dropFirst(4).receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.resizeForTab()
+                self?.refreshTab()
+            }
             .store(in: &cancellables)
         model.claude.$accounts.map(\.count).removeDuplicates().dropFirst().receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -104,12 +111,12 @@ import SwiftUI
         model.claude.start()
         if ClaudeStore.isInstalled { limitsTouchBar = LimitsTouchBar(model.claude, model.nowPlaying) }
         model.stats.start()
+        model.screenTime.start()
         Quack.set(volume: Float(model.quack) / 100)
-        PagesView.prepare(model)
+        PagesView.prepare(model.tabs.map { .tab($0) } + (model.tabs.contains(.tools) ? Utility.allCases.map { .tool($0) } : []), model)
     }
 
     private func updateItem() {
-        let timeLeft = model.timer.remaining > 0 ? clockText(model.timer.remaining) : nil
         let limit = hiddenAt[frontApp] ?? -.infinity, screen = menuBarScreen
         let squeeze = ItemView.squeezes.first {
             Self.fits(ItemView.width(model, squeeze: $0), middle: model.hasNotch ? nil : screen.midX, right: itemFrame.maxX, limit: limit)
@@ -124,7 +131,7 @@ import SwiftUI
             statusItem.length = length
             checkFit()
         }
-        statusItem.button?.setAccessibilityLabel(timeLeft.map { "Kertik, \($0) left" } ?? "Kertik")
+        statusItem.button?.setAccessibilityLabel(!model.timer.isActive ? "Kertik" : "Kertik, \(model.timer.text) \(model.timer.mode == .stopwatch ? "passed" : "left")")
     }
 
     /// Whether a closed notch this wide keeps clear of the front app's menus, which hid an item that began at `limit`,
@@ -187,7 +194,7 @@ import SwiftUI
         size.height += Self.shadowMargin
 
         if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
-            model.hasNotch = true
+            change(\.hasNotch, true)
             if item.superview !== statusItem.button, let button = statusItem.button {
                 item.onClick = nil
                 // The button is a little shorter than the menu bar.
@@ -195,11 +202,11 @@ import SwiftUI
                 item.autoresizingMask = [.width, .minYMargin, .maxYMargin]
                 button.addSubview(item)
             }
-            model.closedSize = CGSize(width: screen.frame.width - left.width - right.width, height: screen.safeAreaInsets.top)
+            change(\.closedSize, CGSize(width: screen.frame.width - left.width - right.width, height: screen.safeAreaInsets.top))
             if !isOpen { size = model.closedSize }
             place(size, over: screen.frame.midX, in: screen.frame)
         } else {
-            model.hasNotch = false
+            change(\.hasNotch, false)
             if closedNotch.contentView !== item {
                 item.onClick = { [weak self] in self?.clicked() }
                 closedNotch.contentView = item
@@ -207,14 +214,19 @@ import SwiftUI
             }
             guard isOpen else { return panel.orderOut(nil) }
             // Lies exactly over the drawn notch and grows from there.
-            model.closedSize = closedNotch.frame.size
+            change(\.closedSize, closedNotch.frame.size)
             place(size, over: menuBarScreen.midX, in: menuBarScreen)
         }
     }
 
+    /// Quiet when it is the same already: whatever changes in the model draws every tab again.
+    private func change<Value: Equatable>(_ part: ReferenceWritableKeyPath<NotchModel, Value>, _ value: Value) {
+        if model[keyPath: part] != value { model[keyPath: part] = value }
+    }
+
     private func place(_ size: CGSize, over middle: CGFloat, in area: NSRect) {
         let x = min(max(middle - size.width / 2, area.minX), area.maxX - size.width).rounded()
-        model.closedOffset = middle - (x + size.width / 2)
+        change(\.closedOffset, middle - (x + size.width / 2))
         panel.setFrame(NSRect(x: x, y: area.maxY - size.height, width: size.width, height: size.height), display: true)
         panel.orderFrontRegardless()
     }
@@ -261,7 +273,16 @@ import SwiftUI
         layout()
         DispatchQueue.main.async { [self] in model.isOpen = isOpen }
         model.shelf.removeMissing()
+        refreshTab()
         watcher = .common(every: 0.15) { [weak self] in self?.closeIfLeft() }
+    }
+
+    /// These ask the internet, so only while the user looks at them.
+    private func refreshTab() {
+        guard isOpen else { return }
+        if model.tab == .home { Task { await model.weather.refresh() } }
+        if model.tab == .tools, model.tools.open == .currency { Task { await model.currency.refresh() } }
+        if model.tab == .tools, model.tools.open == nil { Task { await model.mixer.refreshMain() } }
     }
 
     private func closeIfLeft() {
@@ -319,6 +340,7 @@ private final class DropView: NSView {
     /// The view takes every click itself where this is set.
     var onClick: (() -> Void)?
     var onHover: () -> Void = {}
+    var takesFiles: () -> Bool = { true }
     var onDragEntered: () -> Void = {}
     var onDrop: ([URL]) -> Void = { _ in }
 
@@ -345,11 +367,11 @@ private final class DropView: NSView {
         (drag.draggingSource as? NSView)?.window === window
     }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        if isOwn(sender) { return [] }
+        if isOwn(sender) || !takesFiles() { return [] }
         onDragEntered()
         return .copy
     }
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { isOwn(sender) ? [] : .copy }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { isOwn(sender) || !takesFiles() ? [] : .copy }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         onDrop(urls)

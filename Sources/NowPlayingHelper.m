@@ -1,7 +1,7 @@
 // Since macOS 15.4 the private MediaRemote framework answers only programs signed by Apple.
 // So the app loads this library into /usr/bin/perl, which is one (see NowPlaying.swift).
 // stdout: one JSON object per line, whenever what is playing changes. The cover is in a song's first line only.
-// stdin: "command <MRMediaRemoteCommand>" or "seek <seconds>" per line. Exits when the app closes it.
+// stdin: "command <MRMediaRemoteCommand> [<mode>]" or "seek <seconds>" per line. Exits when the app closes it.
 #import <Foundation/Foundation.h>
 #import <ImageIO/ImageIO.h>
 
@@ -12,6 +12,32 @@ extern CFStringRef MRNowPlayingClientGetBundleIdentifier(CFTypeRef);
 extern CFStringRef MRNowPlayingClientGetParentAppBundleIdentifier(CFTypeRef);
 extern Boolean MRMediaRemoteSendCommand(int, CFDictionaryRef);
 extern void MRMediaRemoteSetElapsedTime(double);
+extern void MRMediaRemoteGetSupportedCommands(dispatch_queue_t, void (^)(CFArrayRef));
+extern int MRMediaRemoteCommandInfoGetCommand(CFTypeRef);
+extern Boolean MRMediaRemoteCommandInfoGetEnabled(CFTypeRef);
+extern CFTypeRef MRMediaRemoteCommandInfoCopyValueForKey(CFTypeRef, CFStringRef);
+
+enum { likeTrack = 21, changeRepeat = 25, changeShuffle = 26 };
+
+/// What the player lets others change, and how that stands: "shuffle", "loop" and "liked".
+static NSDictionary *options(NSArray *commands) {
+    NSMutableDictionary *found = [NSMutableDictionary dictionary];
+    for (id info in commands) {
+        CFTypeRef command = (__bridge CFTypeRef)info;
+        if (!MRMediaRemoteCommandInfoGetEnabled(command)) continue;
+        id (^get)(NSString *) = ^id(NSString *key) {
+            return CFBridgingRelease(MRMediaRemoteCommandInfoCopyValueForKey(command, (__bridge CFStringRef)[@"kMRMediaRemoteCommandInfo" stringByAppendingString:key]));
+        };
+        // From 1 to 3; a player that says nothing has it off.
+        NSNumber *(^mode)(NSString *) = ^(NSString *key) { return @(MIN(MAX([get(key) intValue], 1), 3)); };
+        switch (MRMediaRemoteCommandInfoGetCommand(command)) {
+            case changeShuffle: found[@"shuffle"] = mode(@"ShuffleMode"); break;
+            case changeRepeat: found[@"loop"] = mode(@"RepeatMode"); break;
+            case likeTrack: found[@"liked"] = [get(@"IsActiveKey") boolValue] ? @YES : @NO; break;
+        }
+    }
+    return found;
+}
 
 /// Spotify's web player gives 1.6 MB, uncompressed, which held up the app for a third of a second each time.
 /// The notch shows a cover at 272 pixels at most.
@@ -40,12 +66,14 @@ static void emit(void) {
         CFStringRef app = client ? MRNowPlayingClientGetParentAppBundleIdentifier(client) : NULL;
         if (client && !app) app = MRNowPlayingClientGetBundleIdentifier(client);
         NSString *bundleID = [(__bridge NSString *)app copy];
+        MRMediaRemoteGetSupportedCommands(main, ^(CFArrayRef commands) {
+        NSDictionary *found = options((__bridge NSArray *)commands);
         MRMediaRemoteGetNowPlayingInfo(main, ^(CFDictionaryRef raw) {
             NSDictionary *info = (__bridge NSDictionary *)raw;
             id (^get)(NSString *) = ^id(NSString *key) {
                 return info[[@"kMRMediaRemoteNowPlayingInfo" stringByAppendingString:key]];
             };
-            NSMutableDictionary *out = [NSMutableDictionary dictionary];
+            NSMutableDictionary *out = [found mutableCopy];
             out[@"title"] = get(@"Title");
             out[@"artist"] = get(@"Artist");
             out[@"album"] = get(@"Album");
@@ -71,6 +99,7 @@ static void emit(void) {
             fputc('\n', stdout);
             fflush(stdout);
         });
+        });
     });
 }
 
@@ -78,15 +107,20 @@ void kertik_now_playing(void) {
     MRMediaRemoteRegisterForNowPlayingNotifications(dispatch_get_main_queue());
     for (NSString *name in @[@"kMRMediaRemoteNowPlayingInfoDidChangeNotification",
                              @"kMRMediaRemoteNowPlayingApplicationIsPlayingDidChangeNotification",
-                             @"kMRMediaRemoteNowPlayingApplicationDidChangeNotification"])
+                             @"kMRMediaRemoteNowPlayingApplicationDidChangeNotification",
+                             @"kMRMediaRemoteSupportedCommandsDidChangeNotification",
+                             @"kMRMediaRemotePlayerSupportedCommandsDidChangeNotification"])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *n) { emit(); }];
     emit();
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         char line[64];
         while (fgets(line, sizeof line, stdin)) {
-            int command;
+            int command, mode = 0;
             double seconds;
-            if (sscanf(line, "command %d", &command) == 1) MRMediaRemoteSendCommand(command, NULL);
+            if (sscanf(line, "command %d %d", &command, &mode) >= 1) {
+                NSString *key = command == changeShuffle ? @"kMRMediaRemoteOptionShuffleMode" : command == changeRepeat ? @"kMRMediaRemoteOptionRepeatMode" : nil;
+                MRMediaRemoteSendCommand(command, key ? (__bridge CFDictionaryRef)@{key: @(mode)} : NULL);
+            }
             else if (sscanf(line, "seek %lf", &seconds) == 1) MRMediaRemoteSetElapsedTime(seconds);
         }
         exit(0);
